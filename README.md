@@ -10,7 +10,9 @@ Giao diện, chuyển động và cách dùng theo bản demo web trong [`docs/d
 
 1. Vào tab **Actions** (bản mới nhất mỗi lần push, mục *Artifacts* → `glass-keyboard-apk`) hoặc **Releases** (bản gắn tag `v*`), tải file `glass-keyboard-*.apk` về điện thoại.
 2. Mở file APK, cho phép "Cài ứng dụng không rõ nguồn gốc" cho trình duyệt / trình quản lý tệp nếu máy hỏi.
-3. Mọi bản APK được ký bằng cùng một khoá debug (`keystore/debug.keystore`), nên có thể cài đè bản mới lên bản cũ.
+3. Bản trong **Releases** được ký bằng khoá riêng của dự án (giữ trong GitHub Secrets, không nằm trong repo), nên bản mới cài đè được lên bản cũ và không ai khác ký giả được bản cập nhật.
+   Nếu bạn từng cài bản v0.3.0 trở về trước (ký bằng khoá debug cũ), hãy **gỡ bản cũ một lần** rồi cài bản mới.
+4. Chỉ tải APK từ trang Releases của repo này. Bàn phím đọc được mọi chữ bạn gõ, đừng cài bản do người lạ gửi.
 
 ## Bật bàn phím
 

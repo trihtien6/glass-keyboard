@@ -15,23 +15,28 @@ android {
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0"
     }
 
+    // Khoá ký bản phát hành KHÔNG nằm trong repo: CI giải mã từ GitHub Secrets
+    // (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS) ra file và truyền đường dẫn qua RELEASE_KEYSTORE.
+    // Không có khoá (build ở máy, PR từ fork) thì dùng khoá debug mặc định của Android Studio.
+    val releaseStore = System.getenv("RELEASE_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
     signingConfigs {
-        // Khoá debug cố định trong repo để mọi bản APK từ CI cùng chữ ký (cài đè được).
-        getByName("debug") {
-            storeFile = rootProject.file("keystore/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        if (releaseStore != null) {
+            create("glass") {
+                storeFile = releaseStore
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debug")
+            if (releaseStore != null) signingConfig = signingConfigs.getByName("glass")
         }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseStore != null) signingConfigs.getByName("glass") else signingConfigs.getByName("debug")
         }
     }
 
