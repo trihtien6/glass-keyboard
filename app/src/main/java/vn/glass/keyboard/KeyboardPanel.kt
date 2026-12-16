@@ -27,6 +27,7 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
 
     interface Actions {
         fun onKey(code: String)
+        fun onCursor(dx: Int, dy: Int)
         fun onSuggestion(word: String)
         fun onSticker(index: Int)
         fun onStickerTab(index: Int)
@@ -190,6 +191,7 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
     override fun onToggleLanguage() = actions.onToggleLanguage()
     override fun onSticker(index: Int, from: RectF) = actions.onSticker(index)
     override fun onStickerTab(index: Int) = actions.onStickerTab(index)
+    override fun onCursor(dx: Int, dy: Int) = actions.onCursor(dx, dy)
     override fun onStickerSuggestion(index: Int, from: RectF) = actions.onStickerSuggestion(index, from)
 
     override fun onKeyPressed(key: RectF, label: String?, isChar: Boolean) {

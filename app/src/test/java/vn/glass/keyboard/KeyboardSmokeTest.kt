@@ -22,8 +22,11 @@ import org.robolectric.annotation.Config
 class KeyboardSmokeTest {
 
     private val typed = ArrayList<String>()
+    private var cursor = 0
+    private var cursorRows = 0
     private val actions = object : KeyboardPanel.Actions {
         override fun onKey(code: String) { typed += code }
+        override fun onCursor(dx: Int, dy: Int) { cursor += dx; cursorRows += dy }
         override fun onSuggestion(word: String) {}
         override fun onSticker(index: Int) {}
         override fun onStickerTab(index: Int) { typed += "tab$index" }
@@ -176,6 +179,37 @@ class KeyboardSmokeTest {
             panel.keys.setPanel(KeysView.Panel.CLIP); layout(panel); draw(panel)
             for (i in KeyboardTheme.ALL.indices) { prefs.theme = i; panel.applySettings(prefs); draw(panel) }
         } finally { prefs.transparentBg = false; prefs.theme = 0 }
+    }
+
+    /** Chạm phím cách gõ dấu cách; giữ rồi vuốt ngang thì dời con trỏ, không gõ dấu cách. */
+    @Test fun spaceBarTrackpad() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val panel = KeyboardPanel(ctx, actions)
+        panel.applySettings(Prefs(ctx))
+        layout(panel)
+        val keys = panel.keys
+        val dp = keys.resources.displayMetrics.density
+        val space = keys.keyRects().maxByOrNull { it.width() }!!
+        val x0 = space.centerX() - 60 * dp; val y0 = space.centerY()
+
+        tap(keys, x0, y0)
+        assertEquals("SPACE", typed.last())
+
+        typed.clear()
+        val t = SystemClock.uptimeMillis()
+        fun ev(a: Int, x: Float, dt: Long) = keys.dispatchTouchEvent(MotionEvent.obtain(t, t + dt, a, x, y0, 0))
+        ev(MotionEvent.ACTION_DOWN, x0, 0)
+        ev(MotionEvent.ACTION_MOVE, x0 + 20 * dp, 30)      // vào chế độ con trỏ
+        assertTrue(keys.cursorMode)
+        draw(panel)                                        // phím mờ, phím cách hiện ◀ ▶
+        ev(MotionEvent.ACTION_MOVE, x0 + 20 * dp + 46 * dp, 60)
+        assertEquals(5, cursor)
+        ev(MotionEvent.ACTION_MOVE, x0 + 20 * dp + 10 * dp, 90)
+        assertEquals(1, cursor)                            // vuốt ngược lại thì lùi
+        ev(MotionEvent.ACTION_UP, x0 + 30 * dp, 120)
+        assertTrue(!keys.cursorMode)
+        assertTrue("không được gõ dấu cách khi đang dời con trỏ: $typed", "SPACE" !in typed)
+        assertEquals(0, cursorRows)
     }
 
     @Test fun allThemesDraw() {

@@ -33,6 +33,8 @@ class KeysView(context: Context, private val host: Host) : View(context) {
 
     interface Host {
         fun onKey(code: String)
+        /** Giữ phím cách rồi vuốt: dời con trỏ dx ký tự ngang, dy dòng dọc. */
+        fun onCursor(dx: Int, dy: Int)
         fun onSuggestion(word: String)
         fun onSticker(index: Int, from: RectF)
         /** Chọn tab bộ sticker trong khay. */
@@ -173,6 +175,35 @@ class KeysView(context: Context, private val host: Host) : View(context) {
     private var fingerX = -1f
     private var fingerY = -1f
     private var lastShiftTap = 0L
+
+    // ---- giữ phím cách để di chuyển con trỏ ----
+    private var spaceKey: Key? = null
+    private var spaceAnchorX = 0f
+    private var spaceAnchorY = 0f
+    /** Đang ở chế độ di chuyển con trỏ (phím khác mờ đi, phím cách hiện ◀ ▶). */
+    var cursorMode = false; private set
+    private val cursorStepX get() = dp(9f)
+    private val cursorStepY get() = rowH + rowGap
+    private val cursorHold = Runnable { if (spaceKey != null && !cursorMode) enterCursorMode() }
+
+    private fun enterCursorMode() {
+        cursorMode = true
+        spaceKey?.let { spaceAnchorX = fingerX.takeIf { it >= 0 } ?: spaceAnchorX; spaceAnchorY = fingerY.takeIf { it >= 0 } ?: spaceAnchorY }
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        invalidate()
+    }
+
+    /** Vuốt khi giữ phím cách: mỗi ~9dp ngang = 1 ký tự, mỗi hàng phím dọc = 1 dòng. */
+    private fun cursorDrag(x: Float, y: Float) {
+        val sx = ((x - spaceAnchorX) / cursorStepX).toInt()
+        val sy = ((y - spaceAnchorY) / cursorStepY).toInt()
+        if (sx != 0 || sy != 0) {
+            spaceAnchorX += sx * cursorStepX
+            spaceAnchorY += sy * cursorStepY
+            host.onCursor(sx, sy)
+            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
 
     // ---- bút vẽ ----
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -510,6 +541,13 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             MotionEvent.ACTION_MOVE -> {
                 val x = e.getX(0); val y = e.getY(0)
                 fingerX = x; fingerY = y
+                if (spaceKey != null) {
+                    // vuốt ngang đủ xa thì vào chế độ con trỏ ngay, không cần chờ giữ
+                    if (!cursorMode && abs(x - spaceAnchorX) > dp(16f)) { repeatHandler.removeCallbacks(cursorHold); enterCursorMode() }
+                    if (cursorMode) cursorDrag(x, y)
+                    invalidate()
+                    return true
+                }
                 if (tabTouching) {
                     if (!tabScrolling && abs(x - tabDownX) > touchSlop) tabScrolling = true
                     if (tabScrolling) tabScroll = (tabDownScroll - (x - tabDownX)).coerceIn(0f, max(0f, tabContentW - tabRect.width()))
@@ -533,6 +571,13 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 repeatHandler.removeCallbacks(longPress)
+                repeatHandler.removeCallbacks(cursorHold)
+                spaceKey?.let { sk ->
+                    // chạm nhanh (không vào chế độ con trỏ) → gõ dấu cách khi nhấc tay
+                    if (!cursorMode && e.actionMasked == MotionEvent.ACTION_UP) host.onKey(sk.code)
+                    spaceKey = null
+                    if (cursorMode) { cursorMode = false; invalidate() }
+                }
                 if (trayTouching && !trayScrolling && !longFired && e.actionMasked == MotionEvent.ACTION_UP) trayTap(e.x, e.y)
                 if (tabTouching && !tabScrolling && e.actionMasked == MotionEvent.ACTION_UP) {
                     val t = tabCells.indexOfFirst { it.contains(e.x + tabScroll, e.y) }
@@ -582,6 +627,12 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         host.onFinger(x, y, true)
         val isChar = !k.fn && !k.space && k.code.length <= 2
         host.onKeyPressed(k.rect, if (isChar) k.label else null, isChar)
+        if (k.space && spaceKey == null) {
+            // phím cách: gõ khi nhấc tay; giữ 0,35s hoặc vuốt ngang thì thành bàn rê con trỏ
+            spaceKey = k; spaceAnchorX = x; spaceAnchorY = y; cursorMode = false
+            repeatHandler.postDelayed(cursorHold, 350)
+            invalidate(); return
+        }
         press(k)
         if (k.code == "DEL") { repeatKey = k; repeatHandler.postDelayed(repeatRunnable, 450) }
         invalidate()
@@ -666,7 +717,10 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         val alpha = (fade.coerceIn(0f, 1f) * 255).toInt()
         if (panel == Panel.STICKER) drawTabs(c, alpha)
         if (panel != Panel.KEYS) animating = drawTray(c, now, alpha) or animating
-        for (k in keys) animating = drawKey(c, k, now, alpha) or animating
+        for (k in keys) {
+            val a = if (cursorMode && !k.space) alpha * 30 / 100 else alpha
+            animating = drawKey(c, k, now, a) or animating
+        }
         c.restore()
 
         if (animating) postInvalidateOnAnimation()
@@ -797,7 +851,8 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         textPaint.color = if (dark) 0xFF2A1050.toInt() else ink
         textPaint.alpha = alpha
         if (!dark && (!light || clear)) textPaint.setShadowLayer(dp(2f), 0f, dp(1f), Color.argb(64, 0, 0, 0)) else textPaint.clearShadowLayer()
-        c.drawText(k.label, r.centerX(), r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
+        val label = if (k.space && cursorMode) "◀   di chuyển con trỏ   ▶" else k.label
+        c.drawText(label, r.centerX(), r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
         textPaint.clearShadowLayer()
         c.restore()
         return anim

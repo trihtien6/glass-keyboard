@@ -151,6 +151,7 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         candidatesStart: Int, candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        selStart = newSelStart; selEnd = newSelEnd
         // người dùng đặt con trỏ chỗ khác → bỏ từ đang ghép
         if (raw.isNotEmpty() && (candidatesStart < 0 || newSelStart != newSelEnd || newSelEnd != candidatesEnd)) {
             raw.clear()
@@ -158,6 +159,55 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
             clearSuggestions()
         }
         if (raw.isEmpty()) updateAutoShift()
+    }
+
+    // ---------------- di chuyển con trỏ bằng phím cách ----------------
+
+    private var selStart = -1
+    private var selEnd = -1
+
+    override fun onCursor(dx: Int, dy: Int) {
+        val ic = currentInputConnection ?: return
+        if (raw.isNotEmpty()) { commitWord(); }
+        clearSuggestions()
+        if (dy != 0) {
+            val code = if (dy < 0) android.view.KeyEvent.KEYCODE_DPAD_UP else android.view.KeyEvent.KEYCODE_DPAD_DOWN
+            repeat(kotlin.math.abs(dy)) { sendDownUpKeyEvents(code) }
+        }
+        if (dx == 0) return
+        val pos = if (dx < 0) minOf(selStart, selEnd) else maxOf(selStart, selEnd)
+        if (pos < 0) {
+            // không biết vị trí con trỏ (vài app) → gửi phím mũi tên
+            val code = if (dx < 0) android.view.KeyEvent.KEYCODE_DPAD_LEFT else android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+            repeat(kotlin.math.abs(dx)) { sendDownUpKeyEvents(code) }
+            return
+        }
+        val n = cursorSteps(ic, dx)
+        if (n == 0) return
+        val np = if (dx < 0) pos - n else pos + n
+        ic.setSelection(np, np)
+        selStart = np; selEnd = np
+    }
+
+    /** Số đơn vị UTF-16 cần dời cho |dx| ký tự, không cắt đôi emoji (cặp surrogate), dừng ở đầu/cuối ô. */
+    private fun cursorSteps(ic: android.view.inputmethod.InputConnection, dx: Int): Int {
+        val want = kotlin.math.abs(dx)
+        val t = (if (dx < 0) ic.getTextBeforeCursor(want * 2 + 2, 0) else ic.getTextAfterCursor(want * 2 + 2, 0))?.toString() ?: return 0
+        var units = 0; var chars = 0
+        if (dx < 0) {
+            var i = t.length
+            while (chars < want && i > 0) {
+                val step = if (i >= 2 && Character.isLowSurrogate(t[i - 1]) && Character.isHighSurrogate(t[i - 2])) 2 else 1
+                i -= step; units += step; chars++
+            }
+        } else {
+            var i = 0
+            while (chars < want && i < t.length) {
+                val step = if (i + 1 < t.length && Character.isHighSurrogate(t[i]) && Character.isLowSurrogate(t[i + 1])) 2 else 1
+                i += step; units += step; chars++
+            }
+        }
+        return units
     }
 
     // ---------------- gõ chữ ----------------
