@@ -58,6 +58,20 @@ jobs:
           key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
           restore-keys: robolectric-
 
+      - name: Tải trước thư viện Android cho Robolectric
+        run: |
+          V=14-robolectric-10818077-i7
+          D=~/.m2/repository/org/robolectric/android-all-instrumented/$V
+          F=$D/android-all-instrumented-$V.jar
+          if [ -s "$F" ]; then echo "đã có trong cache"; exit 0; fi
+          mkdir -p "$D"
+          for base in https://repo1.maven.org/maven2 https://repo.maven.apache.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
+            if curl -fL --retry 5 --retry-delay 5 --retry-all-errors -o "$F.part" "$base/org/robolectric/android-all-instrumented/$V/android-all-instrumented-$V.jar"; then
+              mv "$F.part" "$F"; ls -l "$F"; exit 0
+            fi
+          done
+          echo "::warning::Không tải trước được, để Robolectric tự tải"
+
       - name: Unit test Telex/VNI
         run: ./gradlew --no-daemon testDebugUnitTest
 
