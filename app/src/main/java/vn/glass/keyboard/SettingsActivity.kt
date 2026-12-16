@@ -35,10 +35,10 @@ class SettingsActivity : Activity() {
 
     private lateinit var prefs: Prefs
     private lateinit var status: TextView
-    private lateinit var modeRow: LinearLayout
-    private lateinit var methodRow: LinearLayout
-    private lateinit var wallRow: LinearLayout
-    private lateinit var themeRow: LinearLayout
+    private lateinit var modeRow: ViewGroup
+    private lateinit var methodRow: ViewGroup
+    private lateinit var wallRow: ViewGroup
+    private lateinit var themeRow: ViewGroup
     private lateinit var stickerInfo: TextView
     private var stickerCard: LinearLayout? = null
     private var packList: LinearLayout? = null
@@ -292,11 +292,8 @@ class SettingsActivity : Activity() {
         return c
     }
 
-    private fun row() = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        setPadding(0, dp(6), 0, dp(4))
-    }
+    /** Hàng nút tự xuống dòng khi không đủ chỗ (trước đây nút cuối bị bóp méo thành một vệt dọc). */
+    private fun row(): ViewGroup = FlowRow(this, dp(8), dp(6)).apply { setPadding(0, dp(6), 0, dp(4)) }
 
     /** Nút bo tròn như .modes button trong demo: chọn = cam #ff5a36. */
     private fun pill(label: String, on: Boolean, click: () -> Unit) = Button(this).apply {
@@ -428,5 +425,42 @@ class SettingsActivity : Activity() {
         private const val REQ_STICKERS = 8
         private const val REQ_PHOTOS = 10
         private const val REQ_ZIP = 9
+    }
+}
+
+/**
+ * Xếp con theo hàng ngang, hết chỗ thì xuống dòng. Trong HorizontalScrollView (bề ngang không giới hạn)
+ * thì xếp hết trên một hàng để cuộn ngang như cũ.
+ */
+class FlowRow(context: Context, private val hGap: Int, private val vGap: Int) : ViewGroup(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val mode = MeasureSpec.getMode(widthMeasureSpec)
+        val maxW = if (mode == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        var x = 0; var y = 0; var lineH = 0; var usedW = 0
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            c.measure(MeasureSpec.makeMeasureSpec(if (maxW == Int.MAX_VALUE) 0 else maxW, if (maxW == Int.MAX_VALUE) MeasureSpec.UNSPECIFIED else MeasureSpec.AT_MOST),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            if (x > 0 && x + c.measuredWidth > maxW) { x = 0; y += lineH + vGap; lineH = 0 }
+            x += c.measuredWidth + hGap
+            usedW = maxOf(usedW, x - hGap)
+            lineH = maxOf(lineH, c.measuredHeight)
+        }
+        val w = if (mode == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else usedW + paddingLeft + paddingRight
+        setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(y + lineH + paddingTop + paddingBottom, heightMeasureSpec))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val maxW = r - l - paddingLeft - paddingRight
+        var x = 0; var y = 0; var lineH = 0
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            if (x > 0 && x + c.measuredWidth > maxW) { x = 0; y += lineH + vGap; lineH = 0 }
+            c.layout(paddingLeft + x, paddingTop + y, paddingLeft + x + c.measuredWidth, paddingTop + y + c.measuredHeight)
+            x += c.measuredWidth + hGap
+            lineH = maxOf(lineH, c.measuredHeight)
+        }
     }
 }

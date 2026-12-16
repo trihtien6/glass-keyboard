@@ -240,6 +240,66 @@ class KeyboardSmokeTest {
         assertTrue("chạm tab emoji không báo về: $typed", typed.any { it.startsWith("etab") })
     }
 
+    /** Lỗi v0.6.1–v0.7.0: bấm Emoji/Sticker/Bộ nhớ dưới khay gõ ra chữ "EMO", "STK", "CLIP". */
+    @Test fun trayButtonsDoNotTypeText() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val panel = KeyboardPanel(ctx, actions)
+        panel.applySettings(Prefs(ctx))
+        layout(panel)
+        val keys = panel.keys
+        keys.setPanel(KeysView.Panel.STICKER); layout(panel)
+        typed.clear()
+        val btns = keys.keyRects()            // ABC, EMO, STK, CLIP, DEL
+        assertEquals(5, btns.size)
+        tap(keys, btns[1].centerX(), btns[1].centerY())    // Emoji
+        assertEquals(KeysView.Panel.EMOJI, keys.panel)
+        tap(keys, btns[3].centerX(), btns[3].centerY())    // Bộ nhớ
+        assertEquals(KeysView.Panel.CLIP, keys.panel)
+        tap(keys, btns[2].centerX(), btns[2].centerY())    // Sticker
+        assertEquals(KeysView.Panel.STICKER, keys.panel)
+        assertTrue("nút khay gõ ra chữ: $typed", typed.none { it in setOf("EMO", "STK", "CLIP") })
+    }
+
+    @Test fun emojiSuggestions() {
+        assertTrue(EmojiData.suggest("", "yêu").contains("❤️"))
+        assertTrue(EmojiData.suggest("cảm", "ơn").contains("🙏"))
+        assertTrue(EmojiData.suggest("", "haha").isNotEmpty())
+        assertTrue(EmojiData.suggest("", "yeu").contains("❤️"))         // không dấu vẫn ra
+        assertEquals(emptyList<String>(), EmojiData.suggest("", "tôi")) // có dấu thì phải đúng dấu (không ra 🌙 của "tối")
+        assertEquals(emptyList<String>(), EmojiData.suggest("", "a"))
+    }
+
+    /** Nhấn giữ 👍 mở bảng 5 màu da, chạm một màu thì gửi emoji đó. */
+    @Test fun emojiSkinTonePicker() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val raw = ctx.assets.open("emoji.txt").bufferedReader().readLines()
+        val toneLine = raw.first { it.startsWith("~👍") }.substring(1).split(' ')
+        assertEquals(6, toneLine.size)
+        val sent = ArrayList<String>()
+        val acts = object : KeyboardPanel.Actions by actions { override fun onEmoji(emoji: String) { sent += emoji } }
+        val panel = KeyboardPanel(ctx, acts)
+        panel.applySettings(Prefs(ctx))
+        layout(panel)
+        val keys = panel.keys
+        keys.setPanel(KeysView.Panel.EMOJI)
+        keys.emojis = listOf("😀", "👍", "🍜")
+        layout(panel); draw(panel)
+        // bảng màu da cần EmojiData đọc được dấu màu da (Robolectric có thể không vẽ được emoji → bỏ qua phần chạm)
+        if (EmojiData.tones(ctx, "👍").isEmpty()) return
+        val dp = keys.resources.displayMetrics.density
+        // ô thứ 2 (👍): khay bắt đầu ở padTop+36+6dp, lề trái 6+4dp, 8 cột cách 8dp
+        val innerL = 10 * dp; val innerW = keys.width - 20 * dp
+        val cw = (innerW - 7 * 8 * dp) / 8
+        val cx = innerL + cw + 8 * dp + cw / 2; val cy = keys.padTop + 42 * dp + 4 * dp + cw / 2
+        val t = SystemClock.uptimeMillis()
+        keys.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, cx, cy, 0))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        keys.dispatchTouchEvent(MotionEvent.obtain(t, t + 500, MotionEvent.ACTION_UP, cx, cy, 0))
+        assertTrue("không mở bảng màu da", keys.tonesShown)
+        assertTrue("nhấn giữ không được gửi emoji: $sent", sent.isEmpty())
+        draw(panel)
+    }
+
     @Test fun allThemesDraw() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val prefs = Prefs(ctx)

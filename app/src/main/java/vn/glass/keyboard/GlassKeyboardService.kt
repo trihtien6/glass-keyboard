@@ -238,6 +238,7 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
     /** Ô ảnh trên thanh gợi ý: sticker khớp chữ đang gõ, hoặc ảnh chụp màn hình vừa chụp. */
     private sealed class BarPick {
         data class Sticker(val item: StickerStore.Item) : BarPick()
+        data class Emoji(val e: String) : BarPick()
         class Shot(val shot: RecentShots.Shot) : BarPick()
     }
     private var stickerSuggest: List<BarPick> = emptyList()
@@ -251,12 +252,13 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         }
         val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() ?: ""
         val toks = before.split(Regex("\\s+")).map { it.trim { ch -> !ch.isLetterOrDigit() } }.filter { it.isNotEmpty() }
-        val found = if (toks.isEmpty()) emptyList()
-        else StickerLibrary.search(this, toks.getOrElse(toks.size - 2) { "" }, toks.last(), 3)
-        val picks = found.map { BarPick.Sticker(it) }
+        val prev = toks.getOrElse(toks.size - 2) { "" }
+        val found = if (toks.isEmpty()) emptyList() else StickerLibrary.search(this, prev, toks.last(), 2)
+        val emo = if (toks.isEmpty()) emptyList() else EmojiData.suggest(prev, toks.last(), 4 - found.size)
+        val picks = found.map { BarPick.Sticker(it) } + emo.map { BarPick.Emoji(it) }
         if (picks == stickerSuggest) return
         stickerSuggest = picks
-        keys.stickerSuggestions = found.map { thumbOf(it) }
+        keys.stickerSuggestions = found.map { thumbOf(it) } + emo.map { KeysView.Thumb(null, it) }
     }
 
     private fun thumbOf(item: StickerStore.Item): KeysView.Thumb = when (item) {
@@ -268,6 +270,13 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
     override fun onStickerSuggestion(index: Int, from: android.graphics.RectF) {
         when (val pick = stickerSuggest.getOrNull(index) ?: return) {
             is BarPick.Shot -> { clearSuggestions(); sendShot(pick.shot) }
+            is BarPick.Emoji -> {
+                // giữ chữ vừa gõ, thêm emoji phía sau: "yêu ❤️"
+                if (raw.isNotEmpty()) commitWord(" ")
+                clearSuggestions()
+                currentInputConnection?.commitText(pick.e, 1)
+                EmojiData.recordUse(this, pick.e)
+            }
             is BarPick.Sticker -> {
                 // bỏ từ vừa gõ (đã có sticker thay lời) — chỉ khi từ đó còn đang ghép
                 if (raw.isNotEmpty()) { raw.clear(); currentInputConnection?.setComposingText("", 1); currentInputConnection?.finishComposingText() }

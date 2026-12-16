@@ -438,7 +438,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         // sticker gợi ý: các ô vuông sát nút 📋, tối đa 3
         var limit = clipBtn.rect.left - gap
         val sq = barH
-        val nStk = min(stickerSuggestions.size, max(0, ((limit - x) / (sq + gap)).toInt() - 1).coerceAtMost(3))
+        val nStk = min(stickerSuggestions.size, max(0, ((limit - x) / (sq + gap)).toInt() - 1).coerceAtMost(4))
         for (k in nStk - 1 downTo 0) {
             val b = BarItem("SSUG", "", false, k)
             b.rect.set(limit - sq, y0, limit, y1)
@@ -484,6 +484,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
     // =================== trạng thái công khai ===================
 
     fun setPanel(p: Panel) {
+        toneOptions = emptyList()
         panel = if (panel == p) Panel.KEYS else p
         if (panel != Panel.KEYS) trayOpenedAt = SystemClock.uptimeMillis()
         switchedAt = SystemClock.uptimeMillis()
@@ -534,11 +535,71 @@ class KeysView(context: Context, private val host: Host) : View(context) {
     private val longPress = Runnable {
         val i = trayIndexAt(fingerX, fingerY)
         if (trayTouching && !trayScrolling && i >= 0) {
+            if (panel == Panel.EMOJI) {
+                // nhấn giữ emoji có màu da → bảng chọn 5 màu da
+                val base = emojis.getOrNull(i) ?: return@Runnable
+                val t = EmojiData.tones(context, base)
+                if (t.isEmpty()) return@Runnable
+                longFired = true
+                showTones(i, listOf(base) + t)
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                return@Runnable
+            }
             longFired = true
             trayPressAt[i] = SystemClock.uptimeMillis()
             host.onTrayLongPress(panel, i)
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             invalidate()
+        }
+    }
+
+    // ---- bảng chọn màu da ----
+    private var toneOptions: List<String> = emptyList()
+    private val toneCells = ArrayList<RectF>()
+    private val toneBox = RectF()
+    val tonesShown get() = toneOptions.isNotEmpty()
+
+    private fun showTones(i: Int, opts: List<String>) {
+        val cell = RectF(trayCells[i]).apply { offset(0f, -trayScroll) }
+        val s = max(cell.width(), dp(40f)); val pad = dp(6f)
+        val w = s * opts.size + pad * 2; val h = s + pad * 2
+        var left = cell.centerX() - w / 2
+        left = left.coerceIn(trayRect.left, max(trayRect.left, trayRect.right - w))
+        var top = cell.top - h - dp(4f)
+        if (top < trayRect.top) top = cell.bottom + dp(4f)
+        top = top.coerceIn(trayRect.top, max(trayRect.top, trayRect.bottom - h))
+        toneBox.set(left, top, left + w, top + h)
+        toneCells.clear()
+        for (k in opts.indices) toneCells += RectF(left + pad + k * s, top + pad, left + pad + (k + 1) * s, top + pad + s)
+        toneOptions = opts
+        invalidate()
+    }
+
+    /** Chạm khi đang mở bảng màu da: chọn một màu (gửi emoji) hoặc chạm chỗ khác để đóng. */
+    private fun toneTap(x: Float, y: Float): Boolean {
+        if (toneOptions.isEmpty()) return false
+        val k = toneCells.indexOfFirst { it.contains(x, y) }
+        val chosen = toneOptions.getOrNull(k)
+        toneOptions = emptyList(); invalidate()
+        if (chosen != null) {
+            host.onEmoji(chosen)
+            host.onKeyPressed(RectF(toneCells[k]), null, false)
+        }
+        return true
+    }
+
+    private fun drawTones(c: Canvas) {
+        if (toneOptions.isEmpty()) return
+        keyPaint.shader = null; keyPaint.color = Color.argb(235, 30, 24, 52)
+        keyPaint.setShadowLayer(dp(10f), 0f, dp(4f), Color.argb(90, 0, 0, 0))
+        c.drawRoundRect(toneBox, dp(16f), dp(16f), keyPaint)
+        keyPaint.clearShadowLayer()
+        strokePaint.shader = null; strokePaint.strokeWidth = dp(1f); strokePaint.color = white(.35f)
+        c.drawRoundRect(toneBox, dp(16f), dp(16f), strokePaint)
+        emojiPaint.alpha = 255
+        for ((k, r) in toneCells.withIndex()) {
+            emojiPaint.textSize = r.height() * .62f
+            c.drawText(toneOptions[k], r.centerX(), r.centerY() - (emojiPaint.descent() + emojiPaint.ascent()) / 2, emojiPaint)
         }
     }
 
@@ -619,6 +680,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
 
     private fun pointerDown(x: Float, y: Float) {
         fingerX = x; fingerY = y
+        if (toneTap(x, y)) return
         if (y < padTop + barH + barGap / 2) {
             barDown = barItems.firstOrNull { it.rect.contains(x, y) || (abs(it.rect.centerX() - x) < it.rect.width() / 2 + dp(3f) && y < it.rect.bottom + dp(4f)) }
             invalidate(); return
@@ -630,7 +692,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         if (panel != Panel.KEYS && trayRect.contains(x, y)) {
             trayTouching = true; trayDownY = y; trayDownScroll = trayScroll; trayScrolling = false
             longFired = false
-            if (panel != Panel.EMOJI) repeatHandler.postDelayed(longPress, 500)
+            repeatHandler.postDelayed(longPress, if (panel == Panel.EMOJI) 380 else 500)
             return
         }
         val k = keyAt(x, y) ?: return
@@ -641,7 +703,8 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         host.onFinger(x, y, true)
         val isChar = !k.fn && !k.space && k.code.length <= 2
         host.onKeyPressed(k.rect, if (isChar) k.label else null, isChar)
-        if (k.space && spaceKey == null) {
+        // chỉ đúng phím cách (các nút Emoji/Sticker/Bộ nhớ dưới khay cũng là "phím rộng" nhưng không được bắt)
+        if (k.code == "SPACE" && spaceKey == null) {
             // phím cách: gõ khi nhấc tay; giữ 0,35s hoặc vuốt ngang thì thành bàn rê con trỏ
             spaceKey = k; spaceAnchorX = x; spaceAnchorY = y; cursorMode = false
             repeatHandler.postDelayed(cursorHold, 350)
@@ -731,8 +794,9 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         val alpha = (fade.coerceIn(0f, 1f) * 255).toInt()
         if (hasTabs) drawTabs(c, alpha)
         if (panel != Panel.KEYS) animating = drawTray(c, now, alpha) or animating
+        if (panel == Panel.EMOJI) drawTones(c)
         for (k in keys) {
-            val a = if (cursorMode && !k.space) alpha * 30 / 100 else alpha
+            val a = if (cursorMode && k.code != "SPACE") alpha * 30 / 100 else alpha
             animating = drawKey(c, k, now, a) or animating
         }
         c.restore()
@@ -755,7 +819,13 @@ class KeysView(context: Context, private val host: Host) : View(context) {
                 c.drawRoundRect(b.rect, dp(18f), dp(18f), strokePaint)
             }
             if (b.id == "SSUG") {
-                stickerSuggestions.getOrNull(b.idx)?.bitmap?.let { bmp ->
+                val th = stickerSuggestions.getOrNull(b.idx)
+                if (th != null && th.bitmap == null && th.text != null) {
+                    emojiPaint.textSize = b.rect.height() * .62f; emojiPaint.alpha = 255
+                    c.drawText(th.text, b.rect.centerX(), b.rect.centerY() - (emojiPaint.descent() + emojiPaint.ascent()) / 2, emojiPaint)
+                    continue
+                }
+                th?.bitmap?.let { bmp ->
                     val side = b.rect.height() - dp(4f)
                     val sc = side / max(bmp.width, bmp.height)
                     val bw = bmp.width * sc; val bh = bmp.height * sc
@@ -865,7 +935,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         textPaint.color = if (dark) 0xFF2A1050.toInt() else ink
         textPaint.alpha = alpha
         if (!dark && (!light || clear)) textPaint.setShadowLayer(dp(2f), 0f, dp(1f), Color.argb(64, 0, 0, 0)) else textPaint.clearShadowLayer()
-        val label = if (k.space && cursorMode) "◀   di chuyển con trỏ   ▶" else k.label
+        val label = if (k.code == "SPACE" && cursorMode) "◀   di chuyển con trỏ   ▶" else k.label
         c.drawText(label, r.centerX(), r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
         textPaint.clearShadowLayer()
         c.restore()
