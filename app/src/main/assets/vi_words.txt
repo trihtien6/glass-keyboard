@@ -1,0 +1,420 @@
+# Từ điển tiếng Việt cơ bản (mỗi dòng một từ, xếp gần theo độ thông dụng)
+không
+có
+được
+người
+những
+một
+này
+cho
+của
+với
+các
+đã
+làm
+khi
+đến
+nhiều
+anh
+em
+chào
+cảm
+ơn
+tôi
+bạn
+mình
+đi
+học
+nhé
+nha
+rồi
+vậy
+thế
+đang
+sẽ
+muốn
+thích
+yêu
+nhớ
+ngủ
+ngon
+vui
+buồn
+hôm
+nay
+mai
+ăn
+cơm
+chưa
+luôn
+quá
+đẹp
+xinh
+tuyệt
+vời
+điện
+thoại
+bàn
+phím
+tiếng
+việt
+là
+và
+thì
+mà
+ở
+ra
+vào
+lên
+xuống
+về
+lại
+nữa
+cũng
+còn
+chỉ
+đều
+rất
+lắm
+hơn
+nhất
+như
+nào
+gì
+ai
+đâu
+sao
+bao
+nhiêu
+giờ
+phút
+ngày
+tháng
+năm
+tuần
+sáng
+trưa
+chiều
+tối
+đêm
+trước
+sau
+trong
+ngoài
+trên
+dưới
+giữa
+bên
+cạnh
+nhà
+trường
+lớp
+công
+ty
+việc
+tiền
+mua
+bán
+chợ
+đường
+xe
+máy
+bay
+tàu
+nước
+uống
+cà
+phê
+trà
+sữa
+bánh
+phở
+bún
+mì
+gà
+cá
+thịt
+rau
+quả
+trái
+cây
+mẹ
+bố
+ba
+má
+ông
+bà
+chị
+cô
+chú
+bác
+dì
+cậu
+con
+cháu
+gia
+đình
+bạn bè
+yêu thương
+cảm ơn
+xin lỗi
+không sao
+tạm biệt
+hẹn gặp
+gặp
+nói
+nghe
+nhìn
+thấy
+biết
+hiểu
+nghĩ
+hỏi
+trả
+lời
+gửi
+nhận
+gọi
+nhắn
+tin
+viết
+đọc
+xem
+chơi
+chạy
+đứng
+ngồi
+nằm
+mở
+đóng
+bật
+tắt
+lấy
+đưa
+cầm
+để
+giúp
+đỡ
+chờ
+đợi
+tìm
+kiếm
+cần
+phải
+nên
+hay
+thường
+lúc
+nơi
+chỗ
+cái
+chiếc
+con
+quyển
+bài
+câu
+chữ
+số
+lần
+cách
+kiểu
+loại
+mới
+cũ
+to
+nhỏ
+lớn
+dài
+ngắn
+cao
+thấp
+nóng
+lạnh
+mát
+ấm
+nhanh
+chậm
+dễ
+khó
+tốt
+xấu
+hay
+dở
+đúng
+sai
+thật
+giả
+mạnh
+yếu
+vui vẻ
+hạnh
+phúc
+bình
+thường
+quan
+trọng
+đặc
+biệt
+chắc
+chắn
+có thể
+không thể
+bây giờ
+hôm nay
+ngày mai
+hôm qua
+tuần sau
+năm nay
+lâu
+sớm
+muộn
+trễ
+kịp
+xong
+hết
+đủ
+thiếu
+thêm
+bớt
+tất
+cả
+mọi
+riêng
+chung
+cùng
+nhau
+đẹp trai
+dễ thương
+thông
+minh
+chăm
+chỉ
+mệt
+khỏe
+ốm
+đau
+bệnh
+viện
+bác sĩ
+thuốc
+thi
+điểm
+kiểm
+tra
+bài tập
+giáo
+viên
+sinh
+học sinh
+văn
+toán
+anh văn
+lịch
+sử
+địa
+lý
+hoá
+vật
+âm
+nhạc
+phim
+ảnh
+video
+hình
+sticker
+emoji
+mạng
+facebook
+zalo
+tin nhắn
+cuộc
+gọi điện
+họp
+dự
+án
+kế
+hoạch
+báo
+cáo
+khách
+hàng
+sản
+phẩm
+giá
+đơn
+giao
+nhanh lên
+đi thôi
+ok
+được rồi
+nhé bạn
+dạ
+vâng
+ừ
+ờ
+hihi
+haha
+hehe
+trời
+ơi
+thôi
+chết
+thật sự
+quá trời
+ghê
+dữ
+vậy hả
+thật hả
+đúng rồi
+chắc vậy
+không biết
+để xem
+mưa
+nắng
+gió
+bão
+lạnh quá
+nóng quá
+thành
+phố
+hà
+nội
+sài
+gòn
+đà
+nẵng
+huế
+quê
+du
+lịch
+biển
+núi
+sông
+hồ
+công viên
+quán
+nhà hàng
+siêu
+thị
+cửa
+hàng
+ngân
+tiết
+kiệm
+lương
+thưởng
+nghỉ
+phép
+lễ
+tết
+sinh nhật
+quà
+chúc
+mừng
+an
+toàn
+cố
+gắng
+thành công
+may
+mắn

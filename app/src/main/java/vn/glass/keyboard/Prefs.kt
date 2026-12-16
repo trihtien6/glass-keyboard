@@ -1,0 +1,65 @@
+package vn.glass.keyboard
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/** Các tuỳ chọn người dùng, chia sẻ giữa màn hình cài đặt và dịch vụ bàn phím. */
+class Prefs(context: Context) {
+    val sp: SharedPreferences = context.getSharedPreferences("glass_prefs", Context.MODE_PRIVATE)
+
+    /** 0 = Thật, 1 = Tự nhiên, 2 = Mềm (giống ba nút trong demo). */
+    var glassMode: Int
+        get() = sp.getInt(K_GLASS, 1)
+        set(v) = sp.edit().putInt(K_GLASS, v).apply()
+    var vni: Boolean
+        get() = sp.getBoolean(K_VNI, false)
+        set(v) = sp.edit().putBoolean(K_VNI, v).apply()
+    var vietnamese: Boolean
+        get() = sp.getBoolean(K_VN, true)
+        set(v) = sp.edit().putBoolean(K_VN, v).apply()
+    var sound: Boolean
+        get() = sp.getBoolean(K_SOUND, false)
+        set(v) = sp.edit().putBoolean(K_SOUND, v).apply()
+    var vibrate: Boolean
+        get() = sp.getBoolean(K_VIB, true)
+        set(v) = sp.edit().putBoolean(K_VIB, v).apply()
+    var sparks: Boolean
+        get() = sp.getBoolean(K_SPARKS, true)
+        set(v) = sp.edit().putBoolean(K_SPARKS, v).apply()
+    /** Tắt = chế độ tiết kiệm pin: bỏ nền chuyển động, vệt sáng, giọt kính, rung thạch. */
+    var fullMotion: Boolean
+        get() = sp.getBoolean(K_MOTION, true)
+        set(v) = sp.edit().putBoolean(K_MOTION, v).apply()
+    var blurBehind: Boolean
+        get() = sp.getBoolean(K_BEHIND, false)
+        set(v) = sp.edit().putBoolean(K_BEHIND, v).apply()
+    var learnWords: Boolean
+        get() = sp.getBoolean(K_LEARN, true)
+        set(v) = sp.edit().putBoolean(K_LEARN, v).apply()
+    /** Có ảnh nền riêng (lưu trong filesDir/wallpaper.jpg) hay dùng gradient động. */
+    var customWallpaper: Boolean
+        get() = sp.getBoolean(K_WALL, false)
+        set(v) = sp.edit().putBoolean(K_WALL, v).apply()
+    var wallpaperStamp: Long
+        get() = sp.getLong(K_WALL_STAMP, 0)
+        set(v) = sp.edit().putLong(K_WALL_STAMP, v).apply()
+
+    companion object {
+        const val K_GLASS = "glass"; const val K_VNI = "vni"; const val K_VN = "vn"
+        const val K_SOUND = "sound"; const val K_VIB = "vibrate"; const val K_SPARKS = "sparks"
+        const val K_MOTION = "motion"; const val K_BEHIND = "blur_behind"; const val K_LEARN = "learn"
+        const val K_WALL = "wallpaper"; const val K_WALL_STAMP = "wallpaper_stamp"
+
+        /** [tên, blur dp, tint, độ trắng phím, độ khúc xạ, tán sắc] — ba mức của demo. */
+        val MODES = listOf(
+            GlassMode("Thật", 8f, .06f, .10f, 1.0f, .14f),
+            GlassMode("Tự nhiên", 22f, .14f, .13f, .65f, .08f),
+            GlassMode("Mềm", 40f, .24f, .16f, .35f, .03f),
+        )
+    }
+}
+
+data class GlassMode(
+    val name: String, val blurDp: Float, val tint: Float, val key: Float,
+    val refraction: Float, val dispersion: Float,
+)

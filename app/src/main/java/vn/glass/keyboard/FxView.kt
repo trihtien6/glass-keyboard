@@ -1,0 +1,200 @@
+package vn.glass.keyboard
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.SystemClock
+import android.view.View
+import android.view.animation.PathInterpolator
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * Lớp hiệu ứng vẽ trên cùng, không nhận chạm: giọt kính theo ngón tay, bong bóng phóng to phím,
+ * tia sáng bắn ra, vệt sáng lướt qua mặt kính. Phủ cả vùng trong suốt phía trên bàn phím.
+ */
+class FxView(context: Context) : View(context) {
+    private val d = resources.displayMetrics.density
+    private fun dp(v: Float) = v * d
+
+    /** Vùng bàn phím (toạ độ của view này) để cắt vệt sáng theo góc bo. */
+    val panelRect = RectF()
+    var panelRadius = dp(28f)
+    var fullMotion = true
+    var sparksOn = true
+
+    // ---- giọt kính ----
+    var lensX = 0f; private set
+    var lensY = 0f; private set
+    var lensAngle = 0f; private set
+    var lensStretch = 0f; private set
+    private var lensHeld = false
+    private var lensChangedAt = 0L
+    val lensRadius get() = dp(42f)
+    /** 0..1, phóng từ .3 lên 1 bằng lò xo (scale .35s cubic-bezier(.3,1.6,.5,1)). */
+    var lensAmount = 0f; private set
+
+    // ---- bong bóng phím ----
+    private var popupText: String? = null
+    private val popupRect = RectF()
+
+    private class Spark(val x: Float, val y: Float, val dx: Float, val dy: Float, val size: Float, val start: Long, val dur: Long)
+    private val sparks = ArrayList<Spark>()
+
+    private val start = SystemClock.uptimeMillis()
+    private val spring = PathInterpolator(.3f, 1.6f, .5f, 1f)
+    private val sparkEase = PathInterpolator(.2f, .8f, .3f, 1f)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+    private val clip = Path()
+
+    var onLensChanged: (() -> Unit)? = null
+
+    init {
+        isClickable = false; isFocusable = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    fun finger(x: Float, y: Float, down: Boolean) {
+        if (!fullMotion) { lensHeld = false; return }
+        if (down) {
+            if (!lensHeld) { lensX = x; lensY = y; lensHeld = true; lensChangedAt = SystemClock.uptimeMillis() }
+            val dx = x - lensX; val dy = y - lensY
+            lensStretch = min(hypot(dx, dy) / dp(30f), .45f)
+            if (hypot(dx, dy) > .5f) lensAngle = atan2(dy, dx)
+            lensX = x; lensY = y
+        } else if (lensHeld) {
+            lensHeld = false; lensChangedAt = SystemClock.uptimeMillis()
+        }
+        postInvalidateOnAnimation()
+    }
+
+    fun showPopup(key: RectF?, label: String?) {
+        popupText = label
+        if (key != null && label != null) {
+            val w = dp(52f); val h = dp(64f)
+            popupRect.set(key.centerX() - w / 2, key.top - dp(70f), key.centerX() + w / 2, key.top - dp(70f) + h)
+        }
+        invalidate()
+    }
+
+    fun burst(cx: Float, cy: Float) {
+        if (!sparksOn) return
+        val now = SystemClock.uptimeMillis()
+        repeat(7) {
+            val a = Random.nextFloat() * 2 * PI.toFloat()
+            val dist = dp(24f + Random.nextFloat() * 30f)
+            sparks += Spark(cx, cy, cos(a) * dist, sin(a) * dist - dp(12f), .4f + Random.nextFloat() * .8f, now, 450L + Random.nextLong(250))
+        }
+        postInvalidateOnAnimation()
+    }
+
+    override fun onDraw(c: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        var anim = false
+
+        // vệt sáng lướt qua mặt kính: chu kỳ 7s, chạy trong 30% cuối
+        if (fullMotion && panelRect.width() > 0) {
+            val cyc = ((now - start) % 7000L) / 7000f
+            if (cyc > .7f) {
+                val t = (cyc - .7f) / .3f
+                val e = t * t * (3 - 2 * t)
+                val bandW = panelRect.width() * 2.5f
+                // background-position 150% → -60%
+                val pos = 1.5f + (-.6f - 1.5f) * e
+                val x0 = panelRect.left + (panelRect.width() - bandW) * pos
+                clip.reset(); clip.addRoundRect(panelRect, floatArrayOf(panelRadius, panelRadius, panelRadius, panelRadius, 0f, 0f, 0f, 0f), Path.Direction.CW)
+                c.save(); c.clipPath(clip)
+                val ang = (105 - 90) * PI.toFloat() / 180
+                paint.shader = LinearGradient(
+                    x0, panelRect.top, x0 + bandW * cos(ang), panelRect.top + bandW * sin(ang),
+                    intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(56, 255, 255, 255), Color.TRANSPARENT, Color.TRANSPARENT),
+                    floatArrayOf(0f, .35f, .5f, .65f, 1f), Shader.TileMode.CLAMP,
+                )
+                c.drawRect(panelRect, paint)
+                paint.shader = null
+                c.restore()
+                anim = true
+            } else {
+                // ngủ tới lần lướt kế tiếp, khỏi vẽ liên tục cho đỡ tốn pin
+                postInvalidateDelayed(((.7f - cyc) * 7000).toLong() + 16)
+            }
+        }
+
+        // giọt kính
+        val lt = ((now - lensChangedAt) / 350f).coerceIn(0f, 1f)
+        lensAmount = if (lensHeld) .3f + .7f * spring.getInterpolation(lt) else (1f - (now - lensChangedAt) / 250f).coerceIn(0f, 1f) * (if (lensAmount > 0) 1f else 0f)
+        if (lt < 1f || (!lensHeld && lensAmount > 0f)) anim = true
+        if (lensAmount > 0.01f) {
+            onLensChanged?.invoke()
+            val r = lensRadius
+            c.save()
+            c.translate(lensX, lensY)
+            c.rotate(lensAngle * 180 / PI.toFloat())
+            c.scale(lensAmount * (1 + lensStretch), lensAmount * (1 - lensStretch * .6f))
+            val op = if (lensHeld) min(1f, lt * 1.4f) else lensAmount
+            // bóng đổ + viền trắng .7 + phát sáng trong
+            paint.shader = RadialGradient(0f, dp(8f), r * 1.3f, intArrayOf(Color.argb((50 * op).toInt(), 0, 0, 0), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+            c.drawCircle(0f, dp(8f), r * 1.3f, paint)
+            paint.shader = RadialGradient(-r * .4f, -r * .5f, r * 1.2f,
+                intArrayOf(Color.argb((140 * op).toInt(), 255, 255, 255), Color.argb((20 * op).toInt(), 255, 255, 255), Color.TRANSPARENT),
+                floatArrayOf(0f, .35f, .6f), Shader.TileMode.CLAMP)
+            c.drawCircle(0f, 0f, r, paint)
+            paint.shader = RadialGradient(r * .4f, r * .6f, r * .8f,
+                intArrayOf(Color.argb((64 * op).toInt(), 255, 255, 255), Color.TRANSPARENT), floatArrayOf(0f, .5f), Shader.TileMode.CLAMP)
+            c.drawCircle(0f, 0f, r, paint)
+            paint.shader = RadialGradient(0f, 0f, r, intArrayOf(Color.TRANSPARENT, Color.argb((115 * op).toInt(), 255, 255, 255)),
+                floatArrayOf(.72f, 1f), Shader.TileMode.CLAMP)
+            c.drawCircle(0f, 0f, r, paint)
+            paint.shader = null
+            stroke.strokeWidth = dp(1.5f); stroke.color = Color.argb((178 * op).toInt(), 255, 255, 255)
+            c.drawCircle(0f, 0f, r - dp(.75f), stroke)
+            c.restore()
+        }
+
+        // tia sáng
+        val it = sparks.iterator()
+        while (it.hasNext()) {
+            val s = it.next()
+            val t = (now - s.start).toFloat() / s.dur
+            if (t >= 1f) { it.remove(); continue }
+            val e = sparkEase.getInterpolation(t)
+            val x = s.x + s.dx * e; val y = s.y + s.dy * e
+            val rr = dp(3.5f) * s.size * (1 - e)
+            paint.shader = RadialGradient(x, y, rr * 3.2f + .1f, intArrayOf(Color.argb((204 * (1 - e)).toInt(), 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+            c.drawCircle(x, y, rr * 3.2f + .1f, paint)
+            paint.shader = null; paint.color = Color.argb((255 * (1 - e)).toInt(), 255, 255, 255)
+            c.drawCircle(x, y, rr, paint)
+            anim = true
+        }
+
+        // bong bóng phóng to phím
+        popupText?.let { label ->
+            paint.color = Color.argb(89, 255, 255, 255)
+            paint.setShadowLayer(dp(10f), 0f, dp(4f), Color.argb(50, 0, 0, 0))
+            c.drawRoundRect(popupRect, dp(14f), dp(14f), paint)
+            paint.clearShadowLayer()
+            stroke.strokeWidth = dp(1f); stroke.color = Color.argb(140, 255, 255, 255)
+            c.drawRoundRect(popupRect, dp(14f), dp(14f), stroke)
+            text.textSize = dp(30f)
+            c.drawText(label, popupRect.centerX(), popupRect.centerY() - (text.descent() + text.ascent()) / 2, text)
+        }
+
+        if (anim) postInvalidateOnAnimation()
+    }
+}

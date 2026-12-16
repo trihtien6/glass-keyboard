@@ -1,0 +1,642 @@
+package vn.glass.keyboard
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.animation.PathInterpolator
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * Thanh trên (Sticker / Emoji / gợi ý / VN), các hàng phím và khay sticker-emoji.
+ * Bố cục và số đo lấy theo CSS của bản demo (đơn vị px của demo = dp).
+ */
+@SuppressLint("ViewConstructor")
+class KeysView(context: Context, private val host: Host) : View(context) {
+
+    interface Host {
+        fun onKey(code: String)
+        fun onSuggestion(word: String)
+        fun onSticker(index: Int, from: RectF)
+        fun onEmoji(emoji: String)
+        fun onToggleLanguage()
+        /** Phím vừa được bấm (toạ độ trong view này) để vẽ bong bóng, tia sáng, rung thạch. */
+        fun onKeyPressed(key: RectF, label: String?, isChar: Boolean)
+        fun onFinger(x: Float, y: Float, down: Boolean)
+        fun onLayoutChanged()
+    }
+
+    enum class Panel { KEYS, EMOJI, STICKER }
+    enum class Layer { ABC, NUM, SYM }
+
+    private val d = resources.displayMetrics.density
+    private fun dp(v: Float) = v * d
+
+    // ---- số đo (dp) theo demo ----
+    val padTop = dp(10f); private val padSide = dp(6f); private val padBottom = dp(12f)
+    private val barH = dp(36f); private val barGap = dp(6f)
+    private val bodyH = dp(216f); private val rowH = dp(46f); private val rowGap = dp(9f)
+    private val keyGap = dp(6f); private val maxKey = dp(42f); val keyRadius = dp(14f)
+    private val trayH = dp(168f); private val tbH = dp(42f)
+    var bottomInset = 0
+        set(v) { field = v; requestLayout() }
+
+    // ---- trạng thái ----
+    var panel = Panel.KEYS; private set
+    var layer = Layer.ABC; private set
+    var shift = false; private set
+    var caps = false; private set
+    var vietnamese = true
+        set(v) { field = v; relabel(); invalidate() }
+    var enterLabel = "↵"
+        set(v) { field = v; relabel(); invalidate() }
+    var suggestions: List<String> = emptyList()
+        set(v) { field = v; layoutBar(); invalidate() }
+    var keyAlpha = .13f
+        set(v) { field = v; rebuildShaders(); invalidate() }
+    var fullMotion = true
+
+    class Key(val code: String, val flex: Float, val fn: Boolean, val space: Boolean) {
+        var label = code
+        val rect = RectF()
+        var fill: Shader? = null
+        var edge: Shader? = null
+        var downAt = 0L
+        var upAt = 0L
+        var down = false
+        val ripples = ArrayList<FloatArray>() // x, y, startTime
+    }
+
+    private class BarItem(val id: String, val text: String, val plain: Boolean) { val rect = RectF() }
+
+    private var keys = ArrayList<Key>()
+    private var barItems = ArrayList<BarItem>()
+    private var bodyTop = 0f
+    private val trayRect = RectF()
+    private var trayScroll = 0f
+    private var trayContentH = 0f
+    private val trayCells = ArrayList<RectF>()
+    private val trayPressAt = HashMap<Int, Long>()
+    private var switchedAt = 0L
+    private var trayOpenedAt = 0L
+    private var fingerX = -1f
+    private var fingerY = -1f
+    private var lastShiftTap = 0L
+
+    // ---- bút vẽ ----
+    private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE; textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val clip = Path()
+
+    private val spring = PathInterpolator(.3f, 1.6f, .5f, 1f)
+    private val boingIn = PathInterpolator(.3f, 1.7f, .5f, 1f)
+    private val easeOut = PathInterpolator(0f, 0f, .58f, 1f)
+
+    private val repeatHandler = Handler(Looper.getMainLooper())
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+
+    init {
+        setLayerType(LAYER_TYPE_HARDWARE, null)
+        buildKeys()
+    }
+
+    // =================== bố cục ===================
+
+    private val ABC = listOf(
+        listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+        listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+        listOf("SHIFT", "z", "x", "c", "v", "b", "n", "m", "DEL"),
+        listOf("NUM", ",", "SPACE", ".", "ENTER"),
+    )
+    private val NUM = listOf(
+        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
+        listOf("-", "/", ":", ";", "(", ")", "đ", "&", "@", "\""),
+        listOf("SYM", ".", ",", "?", "!", "'", "DEL"),
+        listOf("ABC", ",", "SPACE", ".", "ENTER"),
+    )
+    private val SYM = listOf(
+        listOf("[", "]", "{", "}", "#", "%", "^", "*", "+", "="),
+        listOf("_", "\\", "|", "~", "<", ">", "₫", "$", "€", "•"),
+        listOf("NUM", ".", ",", "?", "!", "'", "DEL"),
+        listOf("ABC", ",", "SPACE", ".", "ENTER"),
+    )
+    private val FN = setOf("SHIFT", "DEL", "NUM", "SYM", "ABC", "ENTER")
+
+    private var rows: List<List<Key>> = emptyList()
+
+    private fun buildKeys() {
+        keys.clear()
+        if (panel == Panel.KEYS) {
+            val src = when (layer) { Layer.ABC -> ABC; Layer.NUM -> NUM; Layer.SYM -> SYM }
+            rows = src.map { r ->
+                r.map { c ->
+                    val space = c == "SPACE"
+                    Key(c, if (space) 5f else if (c in FN) 1.5f else 1f, c in FN, space).also { keys += it }
+                }
+            }
+        } else {
+            val r = listOf(
+                Key("ABC", 1f, true, false), Key("EMO", 2f, false, true),
+                Key("STK", 2f, false, true), Key("DEL", 1f, true, false),
+            )
+            rows = listOf(r); keys.addAll(r)
+        }
+        relabel()
+        if (width > 0) layoutKeys()
+    }
+
+    private fun relabel() {
+        val up = shift || caps
+        for (k in keys) k.label = when (k.code) {
+            "SPACE" -> if (vietnamese) "Tiếng Việt" else "English"
+            "SHIFT" -> if (caps) "⇪" else "⇧"
+            "DEL" -> "⌫"; "NUM" -> "123"; "SYM" -> "#+="; "ABC" -> "ABC"
+            "ENTER" -> enterLabel; "EMO" -> "Emoji"; "STK" -> "Sticker"
+            else -> if (layer == Layer.ABC && up) k.code.uppercase() else k.code
+        }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = padTop + barH + barGap + bodyH + padBottom + bottomInset
+        setMeasuredDimension(w, h.toInt())
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        layoutBar(); layoutKeys()
+    }
+
+    private fun layoutKeys() {
+        bodyTop = padTop + barH + barGap
+        val left = padSide; val right = width - padSide
+        if (panel == Panel.KEYS) {
+            var y = bodyTop + dp(2f)
+            for (r in rows) { layoutRow(r, left, right, y, rowH, true); y += rowH + rowGap }
+        } else {
+            trayRect.set(left, bodyTop, right, bodyTop + trayH)
+            layoutRow(rows[0], left, right, bodyTop + trayH + dp(6f), tbH, false)
+            layoutTray()
+        }
+        rebuildShaders()
+        host.onLayoutChanged()
+    }
+
+    /** Chia chiều ngang như CSS flex: phím chữ flex 1 tối đa 42dp, phím chức năng 1.5, phím cách 5, căn giữa. */
+    private fun layoutRow(r: List<Key>, left: Float, right: Float, y: Float, h: Float, capKeys: Boolean) {
+        val avail = right - left - keyGap * (r.size - 1)
+        val widths = FloatArray(r.size)
+        val frozen = BooleanArray(r.size)
+        var remaining = avail
+        repeat(r.size) {
+            var grow = 0f
+            for (i in r.indices) if (!frozen[i]) grow += r[i].flex
+            if (grow == 0f) return@repeat
+            var changed = false
+            for (i in r.indices) if (!frozen[i]) {
+                val w = remaining * r[i].flex / grow
+                val capped = capKeys && !r[i].fn && !r[i].space && w > maxKey
+                widths[i] = if (capped) maxKey else w
+                if (capped) { frozen[i] = true; remaining -= maxKey; changed = true }
+            }
+            if (!changed) return@repeat
+        }
+        val total = widths.sum() + keyGap * (r.size - 1)
+        var x = left + (right - left - total) / 2
+        for (i in r.indices) {
+            r[i].rect.set(x, y, x + widths[i], y + h)
+            x += widths[i] + keyGap
+        }
+    }
+
+    private fun layoutTray() {
+        trayCells.clear()
+        val pad = dp(4f)
+        val inner = RectF(trayRect.left + pad, trayRect.top + pad, trayRect.right - pad, trayRect.bottom - pad)
+        if (panel == Panel.STICKER) {
+            val cols = 4; val gx = dp(10f); val gy = dp(4f); val ch = dp(78f)
+            val cw = (inner.width() - gx * (cols - 1)) / cols
+            for (i in Stickers.ALL.indices) {
+                val cx = inner.left + (i % cols) * (cw + gx); val cy = inner.top + (i / cols) * (ch + gy)
+                trayCells += RectF(cx, cy, cx + cw, cy + ch)
+            }
+        } else {
+            val cols = 8; val g = dp(8f)
+            val cw = (inner.width() - g * (cols - 1)) / cols
+            for (i in Stickers.EMOJI.indices) {
+                val cx = inner.left + (i % cols) * (cw + g); val cy = inner.top + (i / cols) * (cw + g)
+                trayCells += RectF(cx, cy, cx + cw, cy + cw)
+            }
+        }
+        trayContentH = (trayCells.maxOfOrNull { it.bottom } ?: 0f) - trayRect.top + pad
+        trayScroll = 0f
+    }
+
+    private fun layoutBar() {
+        if (width == 0) return
+        barItems.clear()
+        textPaint.textSize = dp(14f)
+        val y0 = padTop; val y1 = padTop + barH
+        var x = padSide + dp(2f)
+        val gap = dp(6f); val padH = dp(12f)
+        fun add(id: String, text: String, plain: Boolean, atRight: Boolean = false): BarItem {
+            val w = textPaint.measureText(text) + padH * 2
+            return BarItem(id, text, plain).also {
+                if (!atRight) { it.rect.set(x, y0, x + w, y1); x += w + gap }
+                barItems += it
+            }
+        }
+        add("STK", "Sticker", false)
+        add("EMO", "Emoji", false)
+        val lang = BarItem("LANG", if (vietnamese) "VN" else "EN", false)
+        val lw = textPaint.measureText("VN") + padH * 2
+        lang.rect.set(width - padSide - dp(2f) - lw, y0, width - padSide - dp(2f), y1)
+        val limit = lang.rect.left - gap
+        for (s in suggestions) {
+            val w = textPaint.measureText(s) + padH * 2
+            if (x + w > limit) break
+            add("SUG", s, true)
+        }
+        barItems += lang
+    }
+
+    private fun rebuildShaders() {
+        for (k in keys) {
+            val a = if (k.fn) .06f else keyAlpha
+            val r = k.rect
+            // linear-gradient(160deg, key+.14, key 45%, key-.04)
+            val dx = r.width() * .17f; val dy = r.height()
+            k.fill = LinearGradient(
+                r.left + r.width() / 2 - dx, r.top, r.left + r.width() / 2 + dx, r.top + dy,
+                intArrayOf(white(a + .14f), white(a), white(max(0f, a - .04f))), floatArrayOf(0f, .45f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            k.edge = LinearGradient(r.left, r.top, r.right, r.bottom, white(.55f), white(.12f), Shader.TileMode.CLAMP)
+        }
+    }
+
+    private fun white(a: Float) = Color.argb((a.coerceIn(0f, 1f) * 255).toInt(), 255, 255, 255)
+
+    /** Hình chữ nhật các phím (cho bản đồ khúc xạ của lớp kính). */
+    fun keyRects(): List<RectF> = keys.map { RectF(it.rect) }
+
+    // =================== trạng thái công khai ===================
+
+    fun setPanel(p: Panel) {
+        panel = if (panel == p) Panel.KEYS else p
+        if (panel != Panel.KEYS) trayOpenedAt = SystemClock.uptimeMillis()
+        switchedAt = SystemClock.uptimeMillis()
+        buildKeys(); invalidate()
+    }
+
+    fun showKeys(l: Layer = layer) {
+        layer = l; panel = Panel.KEYS
+        switchedAt = SystemClock.uptimeMillis()
+        buildKeys(); invalidate()
+    }
+
+    fun setShift(on: Boolean, capsLock: Boolean = false) {
+        if (shift == on && caps == capsLock) return
+        shift = on; caps = capsLock
+        relabel(); invalidate()
+    }
+
+    /** Sau khi gõ một chữ: nhả shift nếu không khoá caps. */
+    fun consumeShift() { if (shift && !caps) setShift(false) }
+
+    private fun tapShift() {
+        val now = SystemClock.uptimeMillis()
+        when {
+            caps -> setShift(false, false)
+            shift && now - lastShiftTap < 350 -> setShift(true, true)
+            else -> setShift(!shift, false)
+        }
+        lastShiftTap = now
+    }
+
+    // =================== cảm ứng ===================
+
+    private var repeatKey: Key? = null
+    private val repeatRunnable = object : Runnable {
+        override fun run() {
+            if (repeatKey == null) return
+            host.onKey("DEL"); repeatHandler.postDelayed(this, 70)
+        }
+    }
+    private var trayDownY = 0f
+    private var trayScrolling = false
+    private var trayDownScroll = 0f
+    private var trayTouching = false
+    private var barDown: BarItem? = null
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val i = e.actionIndex
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> pointerDown(e.getX(i), e.getY(i))
+            MotionEvent.ACTION_MOVE -> {
+                val x = e.getX(0); val y = e.getY(0)
+                fingerX = x; fingerY = y
+                if (trayTouching) {
+                    if (!trayScrolling && abs(y - trayDownY) > touchSlop) trayScrolling = true
+                    if (trayScrolling) {
+                        trayScroll = (trayDownScroll - (y - trayDownY)).coerceIn(0f, max(0f, trayContentH - trayRect.height()))
+                    }
+                } else if (e.pointerCount == 1) {
+                    host.onFinger(x, y, true)
+                    // phím chữ dưới ngón tay sáng lên khi kéo
+                    val under = keyAt(x, y)
+                    for (k in keys) if (k.down && k !== under && k.code != "DEL") release(k)
+                    if (under != null && !under.down && under.code.length == 1) { under.down = true; under.downAt = SystemClock.uptimeMillis() }
+                }
+                invalidate()
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                keyAt(e.getX(i), e.getY(i))?.let { if (it.down) release(it) }
+                invalidate()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (trayTouching && !trayScrolling && e.actionMasked == MotionEvent.ACTION_UP) trayTap(e.x, e.y)
+                barDown?.let { if (it.rect.contains(e.x, e.y) && e.actionMasked == MotionEvent.ACTION_UP) barTap(it) }
+                barDown = null
+                trayTouching = false; trayScrolling = false
+                for (k in keys) if (k.down) release(k)
+                repeatKey = null; repeatHandler.removeCallbacks(repeatRunnable)
+                host.onFinger(e.x, e.y, false)
+                fingerX = -1f
+                invalidate()
+            }
+        }
+        return true
+    }
+
+    private fun pointerDown(x: Float, y: Float) {
+        fingerX = x; fingerY = y
+        if (y < padTop + barH + barGap / 2) {
+            barDown = barItems.firstOrNull { it.rect.contains(x, y) || (abs(it.rect.centerX() - x) < it.rect.width() / 2 + dp(3f) && y < it.rect.bottom + dp(4f)) }
+            invalidate(); return
+        }
+        if (panel != Panel.KEYS && trayRect.contains(x, y)) {
+            trayTouching = true; trayDownY = y; trayDownScroll = trayScroll; trayScrolling = false
+            return
+        }
+        val k = keyAt(x, y) ?: return
+        val now = SystemClock.uptimeMillis()
+        k.down = true; k.downAt = now
+        k.ripples += floatArrayOf(x, y, now.toFloat())
+        if (k.ripples.size > 4) k.ripples.removeAt(0)
+        host.onFinger(x, y, true)
+        val isChar = !k.fn && !k.space && k.code.length <= 2
+        host.onKeyPressed(k.rect, if (isChar) k.label else null, isChar)
+        press(k)
+        if (k.code == "DEL") { repeatKey = k; repeatHandler.postDelayed(repeatRunnable, 450) }
+        invalidate()
+    }
+
+    private fun press(k: Key) {
+        when (k.code) {
+            "SHIFT" -> tapShift()
+            "NUM" -> showKeys(Layer.NUM)
+            "SYM" -> showKeys(Layer.SYM)
+            "ABC" -> showKeys(Layer.ABC)
+            "EMO" -> { panel = Panel.KEYS; setPanel(Panel.EMOJI) }
+            "STK" -> { panel = Panel.KEYS; setPanel(Panel.STICKER) }
+            else -> {
+                val code = if (layer == Layer.ABC && (shift || caps) && k.code.length == 1) k.code.uppercase() else k.code
+                host.onKey(code)
+            }
+        }
+    }
+
+    private fun release(k: Key) {
+        k.down = false; k.upAt = SystemClock.uptimeMillis()
+    }
+
+    private fun keyAt(x: Float, y: Float): Key? {
+        // vùng chạm mở rộng nửa khe hở giữa các phím
+        val gx = keyGap / 2 + 1; val gy = rowGap / 2 + 1
+        return keys.firstOrNull { x >= it.rect.left - gx && x <= it.rect.right + gx && y >= it.rect.top - gy && y <= it.rect.bottom + gy }
+    }
+
+    private fun barTap(b: BarItem) {
+        when (b.id) {
+            "STK" -> setPanel(Panel.STICKER)
+            "EMO" -> setPanel(Panel.EMOJI)
+            "LANG" -> host.onToggleLanguage()
+            "SUG" -> host.onSuggestion(b.text)
+        }
+        host.onKeyPressed(b.rect, null, false)
+    }
+
+    private fun trayTap(x: Float, y: Float) {
+        val yy = y + trayScroll
+        val i = trayCells.indexOfFirst { it.contains(x, yy) }
+        if (i < 0) return
+        trayPressAt[i] = SystemClock.uptimeMillis()
+        val r = RectF(trayCells[i]).apply { offset(0f, -trayScroll) }
+        if (panel == Panel.STICKER) host.onSticker(i, r) else host.onEmoji(Stickers.EMOJI[i])
+        host.onKeyPressed(r, null, false)
+    }
+
+    // =================== vẽ ===================
+
+    override fun onDraw(c: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        var animating = false
+
+        // ánh sáng theo ngón tay (kb::before): radial 260dp trắng .22
+        if (fingerX >= 0 && fullMotion) {
+            glowPaint.shader = RadialGradient(fingerX, fingerY, dp(260f), intArrayOf(white(.22f), Color.TRANSPARENT), floatArrayOf(0f, .6f), Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glowPaint)
+        }
+
+        drawBar(c)
+
+        // hiện dần khi đổi lớp phím (fadeup .3s)
+        val sw = now - switchedAt
+        val fade = if (sw < 300 && fullMotion) spring.getInterpolation(sw / 300f) else 1f
+        if (fade < 1f) animating = true
+        c.save()
+        if (fade < 1f) {
+            val cx = width / 2f; val cy = bodyTop + bodyH / 2
+            c.translate(0f, dp(14f) * (1 - fade))
+            val s = .96f + .04f * fade
+            c.scale(s, s, cx, cy)
+        }
+        val alpha = (fade.coerceIn(0f, 1f) * 255).toInt()
+        if (panel != Panel.KEYS) animating = drawTray(c, now, alpha) or animating
+        for (k in keys) animating = drawKey(c, k, now, alpha) or animating
+        c.restore()
+
+        if (animating) postInvalidateOnAnimation()
+    }
+
+    private fun drawBar(c: Canvas) {
+        textPaint.textSize = dp(14f)
+        textPaint.setShadowLayer(0f, 0f, 0f, 0)
+        for (b in barItems) {
+            val pressed = b === barDown ||
+                (b.id == "STK" && panel == Panel.STICKER) || (b.id == "EMO" && panel == Panel.EMOJI) ||
+                (b.id == "LANG" && vietnamese)
+            if (!b.plain || b === barDown) {
+                keyPaint.shader = null; keyPaint.color = white(if (pressed) .32f else .10f)
+                c.drawRoundRect(b.rect, dp(18f), dp(18f), keyPaint)
+                strokePaint.shader = null; strokePaint.strokeWidth = dp(1f); strokePaint.color = white(if (pressed) .6f else .2f)
+                c.drawRoundRect(b.rect, dp(18f), dp(18f), strokePaint)
+            }
+            textPaint.color = Color.WHITE
+            c.drawText(b.text, b.rect.centerX(), b.rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
+        }
+    }
+
+    private fun drawKey(c: Canvas, k: Key, now: Long, alpha: Int): Boolean {
+        var anim = false
+        val r = k.rect
+        // lún xuống .88 khi bấm, nảy lò xo (.88 → 1.1 → 1) khi thả
+        var s = 1f
+        if (k.down) {
+            s = 1f - .12f * min(1f, (now - k.downAt) / 120f); anim = s > .881f
+        } else if (fullMotion && now - k.upAt < 450) {
+            val t = (now - k.upAt) / 450f
+            s = if (t < .45f) .88f + .22f * boingIn.getInterpolation(t / .45f) else 1.1f - .1f * easeOut.getInterpolation((t - .45f) / .55f)
+            anim = true
+        }
+        c.save()
+        c.scale(s, s, r.centerX(), r.centerY())
+        val selected = (k.code == "SHIFT" && (shift || caps)) ||
+            (k.code == "EMO" && panel == Panel.EMOJI) || (k.code == "STK" && panel == Panel.STICKER)
+
+        // nền phím + bóng đổ / phát sáng
+        if (k.down) {
+            keyPaint.shader = null; keyPaint.color = white(.5f)
+            keyPaint.setShadowLayer(dp(11f), 0f, 0f, white(.55f))
+        } else if (selected) {
+            keyPaint.shader = null; keyPaint.color = white(if (k.code == "SHIFT") .75f else .45f)
+            keyPaint.setShadowLayer(dp(3f), 0f, dp(2f), Color.argb(38, 0, 0, 0))
+        } else {
+            keyPaint.shader = k.fill
+            keyPaint.setShadowLayer(dp(3f), 0f, dp(2f), Color.argb(38, 0, 0, 0))
+        }
+        keyPaint.alpha = alpha * Color.alpha(if (keyPaint.shader == null) keyPaint.color else Color.WHITE) / 255
+        c.drawRoundRect(r, keyRadius, keyRadius, keyPaint)
+        keyPaint.clearShadowLayer()
+
+        // viền 1dp trắng .22 + viền sáng chéo (inset highlight)
+        strokePaint.shader = null; strokePaint.strokeWidth = dp(1f); strokePaint.color = white(.22f * alpha / 255)
+        c.drawRoundRect(r, keyRadius, keyRadius, strokePaint)
+        strokePaint.shader = k.edge; strokePaint.alpha = alpha
+        val inset = RectF(r); inset.inset(dp(1f), dp(1f))
+        c.drawRoundRect(inset, keyRadius - dp(1f), keyRadius - dp(1f), strokePaint)
+        strokePaint.shader = null
+        if (k.down) {
+            strokePaint.strokeWidth = dp(6f); strokePaint.color = white(.25f)
+            val ins = RectF(r); ins.inset(dp(3f), dp(3f))
+            c.drawRoundRect(ins, keyRadius - dp(3f), keyRadius - dp(3f), strokePaint)
+        }
+
+        // gợn sóng: vòng tròn trắng .55 phóng ×4 rồi tan trong .5s
+        if (k.ripples.isNotEmpty()) {
+            clip.reset(); clip.addRoundRect(r, keyRadius, keyRadius, Path.Direction.CW)
+            c.save(); c.clipPath(clip)
+            val size = max(r.width(), r.height())
+            val it = k.ripples.iterator()
+            while (it.hasNext()) {
+                val rp = it.next()
+                val t = (now - rp[2].toLong()) / 500f
+                if (t >= 1f) { it.remove(); continue }
+                val e = easeOut.getInterpolation(t)
+                glowPaint.shader = null
+                glowPaint.color = white(.55f * (1 - e))
+                c.drawCircle(rp[0], rp[1], size / 2 * 4 * e, glowPaint)
+                anim = true
+            }
+            c.restore()
+        }
+
+        // nhãn
+        val dark = selected && k.code == "SHIFT" || (selected && panel != Panel.KEYS)
+        textPaint.textSize = if (k.fn || k.space || k.label.length > 2) dp(15f) else dp(20f)
+        if (k.code == "DEL" || k.code == "SHIFT") textPaint.textSize = dp(19f)
+        textPaint.color = if (dark) 0xFF2A1050.toInt() else Color.WHITE
+        textPaint.alpha = alpha
+        if (!dark) textPaint.setShadowLayer(dp(2f), 0f, dp(1f), Color.argb(64, 0, 0, 0)) else textPaint.clearShadowLayer()
+        c.drawText(k.label, r.centerX(), r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
+        textPaint.clearShadowLayer()
+        c.restore()
+        return anim
+    }
+
+    private fun drawTray(c: Canvas, now: Long, alpha: Int): Boolean {
+        var anim = false
+        c.save()
+        c.clipRect(trayRect)
+        c.translate(0f, -trayScroll)
+        val opened = now - trayOpenedAt
+        for (i in trayCells.indices) {
+            val r = trayCells[i]
+            if (r.bottom < trayRect.top + trayScroll || r.top > trayRect.bottom + trayScroll) continue
+            // bật ra lần lượt: trễ 35ms mỗi ô, scale .2 → 1, trượt lên 30dp
+            val delay = min(i, 24) * 35L
+            var t = ((opened - delay) / 500f).coerceIn(0f, 1f)
+            if (!fullMotion) t = 1f
+            if (t < 1f) anim = true
+            val e = spring.getInterpolation(t)
+            var s = .2f + .8f * e
+            var ty = dp(30f) * (1 - e)
+            val pa = trayPressAt[i]
+            if (pa != null) {
+                val pt = (now - pa) / 400f
+                if (pt < 1f) {
+                    anim = true
+                    s *= if (panel == Panel.STICKER) {
+                        if (pt < .3f) 1f - .2f * (pt / .3f) else .8f + .2f * spring.getInterpolation((pt - .3f) / .7f)
+                    } else 1f + .5f * sin(pt * Math.PI).toFloat()
+                    if (panel == Panel.EMOJI) ty -= dp(10f) * sin(pt * Math.PI).toFloat()
+                } else trayPressAt.remove(i)
+            }
+            c.save()
+            c.translate(0f, ty)
+            c.scale(s, s, r.centerX(), r.centerY())
+            val a = (alpha * min(1f, t * 2f)).toInt()
+            if (panel == Panel.STICKER) {
+                val bmp = Stickers.bitmap(i)
+                val side = min(r.width(), r.height()) - dp(4f)
+                val dst = RectF(r.centerX() - side / 2, r.centerY() - side / 2, r.centerX() + side / 2, r.centerY() + side / 2)
+                emojiPaint.alpha = a
+                c.drawBitmap(bmp, null, dst, emojiPaint)
+            } else {
+                emojiPaint.textSize = dp(26f); emojiPaint.alpha = a
+                c.drawText(Stickers.EMOJI[i], r.centerX(), r.centerY() - (emojiPaint.descent() + emojiPaint.ascent()) / 2, emojiPaint)
+            }
+            c.restore()
+        }
+        c.restore()
+        return anim
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        repeatHandler.removeCallbacksAndMessages(null)
+    }
+}

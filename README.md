@@ -1,0 +1,78 @@
+# Bàn phím kính lỏng — gõ tiếng Việt + sticker
+
+Bàn phím Android (IME) giao diện "kính lỏng", gõ tiếng Việt Telex/VNI, có khay Emoji và Sticker như Gboard.
+Giao diện, chuyển động và cách dùng theo bản demo web trong [`docs/demo.html`](docs/demo.html).
+
+- Máy mục tiêu: iQOO Neo 10 (Android 15/16). `minSdk 26`, `targetSdk 36`.
+- Không xin quyền Internet, không thu thập dữ liệu gõ. Từ "đã học" để gợi ý chỉ lưu trong máy (có nút xoá; không học trong ô mật khẩu).
+
+## Cài APK
+
+1. Vào tab **Actions** (bản mới nhất mỗi lần push, mục *Artifacts* → `glass-keyboard-apk`) hoặc **Releases** (bản gắn tag `v*`), tải file `glass-keyboard-*.apk` về điện thoại.
+2. Mở file APK, cho phép "Cài ứng dụng không rõ nguồn gốc" cho trình duyệt / trình quản lý tệp nếu máy hỏi.
+3. Mọi bản APK được ký bằng cùng một khoá debug (`keystore/debug.keystore`), nên có thể cài đè bản mới lên bản cũ.
+
+## Bật bàn phím
+
+1. Mở app **Bàn phím kính lỏng**.
+2. Bấm **Mở cài đặt bàn phím** → bật *Bàn phím kính lỏng* (Android sẽ cảnh báo bàn phím có thể thu thập chữ gõ — đây là cảnh báo chung cho mọi bàn phím; app này không có quyền Internet).
+   Trên OriginOS: *Cài đặt › Cài đặt khác › Bàn phím và phương thức nhập*.
+3. Quay lại app, bấm **Chọn bàn phím** → chọn *Bàn phím kính lỏng*.
+4. Gõ thử ngay trong ô **Gõ thử** của app.
+
+## Tính năng
+
+| | |
+|---|---|
+| Gõ tiếng Việt | Telex: `aa→â aw→ă ee→ê oo→ô ow→ơ uw/w→ư uow→ươ dd→đ`, dấu `s f r x j`, `z` xoá dấu, gõ lặp để huỷ, đặt dấu kiểu mới (hoà, thuỷ), bỏ qua `qu`, `gi`. VNI: `1–5` dấu, `6` mũ, `7` móc, `8` trăng, `9` đ, `0` xoá dấu. Nút **VN/EN** trên thanh. |
+| Gợi ý từ | Thanh trên cùng; từ điển cơ bản (`app/src/main/assets/vi_words.txt`) + từ bạn hay gõ. Khớp cả khi chưa gõ dấu. |
+| Bố cục | Chữ / số / ký hiệu, Shift (bấm 2 lần = Caps), giữ ⌫ để xoá liên tục, Enter đổi nhãn theo ô nhập (Gửi / Tìm / Xong / Tiếp / Đi). Tự viết hoa đầu câu. |
+| Sticker & Emoji | Hàng dưới: ABC / Emoji / Sticker / ⌫. Sticker gửi bằng Commit Content API (PNG qua FileProvider); app không hỗ trợ thì chép ảnh vào bộ nhớ tạm và báo Toast. 8 nhân vật tự vẽ, vẽ lại từ SVG của demo. |
+| Kính lỏng | 3 mức **Thật / Tự nhiên / Mềm**. Android 13+: AGSL RuntimeShader khúc xạ theo SDF ở mép phím + giọt kính theo ngón tay, có tán sắc. Android 12: chỉ làm mờ (RenderEffect). Cũ hơn: nền trong suốt đơn giản. Tuỳ chọn thử nghiệm làm mờ app phía sau (cross-window blur). |
+| Chuyển động | Trượt lên khi mở, phím lún + phát sáng rồi nảy lò xo, gợn sóng, bong bóng phóng to phím, giọt kính kéo dãn theo tốc độ, tia sáng, rung như thạch, vệt sáng lướt định kỳ, khay bật ra lần lượt, rung phản hồi. Tắt "Chuyển động đầy đủ" để tiết kiệm pin. |
+| Cài đặt | Hướng dẫn bật, mức kính, hình nền (gradient động hoặc ảnh của bạn), âm thanh, rung, tia sáng, Telex/VNI, ô gõ thử. |
+
+**Giới hạn:** bàn phím (IME) không đọc được nội dung app phía sau, nên khúc xạ chỉ áp lên hình nền bàn phím, các phím và giọt kính. Ô nhập + nút gửi trong demo web là phần của app chat, không thuộc bàn phím.
+
+## Ảnh chụp màn hình
+
+Chưa có ảnh chụp từ máy thật. Giao diện tham chiếu là bản demo `docs/demo.html` (mở bằng Chrome).
+Sau khi cài, chụp màn hình và đặt vào `docs/screenshots/` rồi thêm vào đây.
+
+## Build
+
+Cần JDK 17 và Android SDK (hoặc mở thư mục bằng Android Studio).
+
+```bash
+./gradlew testDebugUnitTest   # unit test bộ gõ Telex/VNI
+./gradlew assembleDebug       # APK ở app/build/outputs/apk/debug/
+```
+
+`gradlew` được GitHub Actions tạo và đưa vào repo ở lần build đầu; nếu chưa có, chạy `gradle wrapper --gradle-version 8.13`.
+
+GitHub Actions (`.github/workflows/build.yml`): mỗi lần push chạy test + build và tải APK lên *Artifacts*; gắn tag `v*` (vd. `git tag v0.1.0 && git push --tags`) thì tạo Release kèm APK.
+
+## Cấu trúc mã
+
+| File | Vai trò |
+|---|---|
+| `VietComposer.kt` | Bộ ghép Telex/VNI (chuyển từ hàm `compose()` của demo), có unit test |
+| `GlassKeyboardService.kt` | `InputMethodService`: composing text, Enter theo imeAction, sticker, rung/âm thanh |
+| `KeyboardPanel.kt` | Ghép các lớp, hiệu ứng kính, trượt lên, rung thạch |
+| `KeysView.kt` | Thanh gợi ý, hàng phím, khay sticker/emoji, cảm ứng |
+| `FxView.kt` | Giọt kính, bong bóng phím, tia sáng, vệt sáng |
+| `WallpaperView.kt` | Nền gradient với đốm màu trôi / ảnh người dùng |
+| `GlassEffect.kt` | Shader AGSL + bản đồ khúc xạ mép phím |
+| `Stickers.kt` | Vẽ 8 sticker từ path SVG, xuất PNG |
+| `SettingsActivity.kt` | Màn hình cài đặt |
+
+## Giấy phép và ghi công
+
+Mã nguồn tự viết, phát hành theo **MIT** (`LICENSE`). Không chép mã từ các dự án dưới đây; chỉ tham khảo cách tổ chức và ý tưởng:
+
+- [HeliBoard](https://github.com/Helium314/HeliBoard) (GPL-3.0) — cách tổ chức `InputMethodService`, mẹo vùng trong suốt phía trên bàn phím cho bong bóng phím.
+- [QWEA0/Liquid-Glass-Android](https://github.com/QWEA0/Liquid-Glass-Android) — ý tưởng khúc xạ theo SDF, tán sắc.
+- [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) (Apache-2.0) — ý tưởng dùng RuntimeShader + RenderEffect.
+
+Nếu sau này chép mã từ HeliBoard thì toàn bộ app phải chuyển sang GPL-3.0.
+Sticker là nhân vật tự vẽ, không dùng nhân vật có bản quyền.
