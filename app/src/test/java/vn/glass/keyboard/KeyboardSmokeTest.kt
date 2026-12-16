@@ -27,6 +27,9 @@ class KeyboardSmokeTest {
         override fun onSuggestion(word: String) {}
         override fun onSticker(index: Int) {}
         override fun onEmoji(emoji: String) {}
+        override fun onClip(index: Int) {}
+        override fun onTrayLongPress(panel: KeysView.Panel, index: Int) {}
+        override fun onPanelOpened(panel: KeysView.Panel) {}
         override fun onToggleLanguage() {}
         override fun onFeedback(view: View) {}
     }
@@ -80,10 +83,54 @@ class KeyboardSmokeTest {
 
         keys.setPanel(KeysView.Panel.STICKER); layout(panel); draw(panel)
         keys.setPanel(KeysView.Panel.EMOJI); layout(panel); draw(panel)
+        keys.setPanel(KeysView.Panel.CLIP); layout(panel); draw(panel)   // khay trống
+        val img = Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888)
+        keys.clipThumbs = listOf(
+            KeysView.Thumb(null, "Xin chào, đây là một đoạn chữ rất dài đã sao chép để thử cắt dòng trong khay"),
+            KeysView.Thumb(img, null, "Ảnh"),
+        )
+        keys.stickerThumbs = List(40) { i -> KeysView.Thumb(null, null, if (i % 3 == 0) "GIF" else null) { img } }
+        draw(panel)
+        keys.setPanel(KeysView.Panel.STICKER); layout(panel); draw(panel)
         keys.showKeys(KeysView.Layer.NUM); layout(panel); draw(panel)
         keys.showKeys(KeysView.Layer.SYM); layout(panel); draw(panel)
         keys.suggestions = listOf("chào", "chưa", "cho"); draw(panel)
         panel.slideIn()
+    }
+
+    @Test fun allThemesDraw() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = Prefs(ctx)
+        for (i in KeyboardTheme.ALL.indices) {
+            prefs.theme = i
+            val panel = KeyboardPanel(ctx, actions)
+            panel.applySettings(prefs)
+            layout(panel); draw(panel)
+            assertEquals(KeyboardTheme.ALL[i].light, panel.keys.light)
+        }
+        prefs.theme = 0
+    }
+
+    @Test fun builtinStickerGif() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val f = StickerStore.builtinGif(ctx, 0, 60)
+        val head = f.readBytes().copyOfRange(0, 6).toString(Charsets.US_ASCII)
+        assertEquals("GIF89a", head)
+        assertEquals(Stickers.ALL.size, StickerStore.items(ctx).size - StickerStore.mine(ctx).size)
+    }
+
+    @Test fun clipboardHistoryKeepsTextNewestFirst() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val h = ClipHistory(ctx)
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("a", "tin thứ nhất")); h.capture(cm)
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("b", "tin thứ hai")); h.capture(cm)
+        h.capture(cm) // trùng thì không thêm
+        assertEquals(2, h.entries.size)
+        assertEquals("tin thứ hai", h.entries[0].text)
+        assertEquals(2, h.thumbs().size)
+        h.remove(0)
+        assertEquals("tin thứ nhất", h.entries[0].text)
     }
 
     @Test fun serviceCreatesInputView() {

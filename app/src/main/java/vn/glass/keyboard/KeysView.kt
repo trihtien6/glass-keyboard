@@ -2,6 +2,7 @@ package vn.glass.keyboard
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -35,6 +36,12 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         fun onSuggestion(word: String)
         fun onSticker(index: Int, from: RectF)
         fun onEmoji(emoji: String)
+        /** Chạm một mục trong khay bộ nhớ tạm (dán chữ / ảnh). */
+        fun onClip(index: Int)
+        /** Nhấn giữ một ô trong khay sticker / bộ nhớ tạm. */
+        fun onTrayLongPress(panel: Panel, index: Int)
+        /** Khay vừa mở: để dịch vụ nạp lại danh sách sticker / bộ nhớ tạm. */
+        fun onPanelOpened(panel: Panel)
         fun onToggleLanguage()
         /** Phím vừa được bấm (toạ độ trong view này) để vẽ bong bóng, tia sáng, rung thạch. */
         fun onKeyPressed(key: RectF, label: String?, isChar: Boolean)
@@ -42,7 +49,16 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         fun onLayoutChanged()
     }
 
-    enum class Panel { KEYS, EMOJI, STICKER }
+    enum class Panel { KEYS, EMOJI, STICKER, CLIP }
+
+    /** Một ô trong khay: ảnh (sticker / ảnh đã chép) hoặc chữ, kèm nhãn nhỏ như "GIF". */
+    class Thumb(
+        private val initial: Bitmap?, val text: String?, val badge: String? = null,
+        private val loader: (() -> Bitmap?)? = null,
+    ) {
+        /** Ảnh được giải mã khi ô lần đầu hiện ra (khay có thể có hàng trăm sticker). */
+        val bitmap: Bitmap? by lazy { initial ?: runCatching { loader?.invoke() }.getOrNull() }
+    }
     enum class Layer { ABC, NUM, SYM }
 
     private val d = resources.displayMetrics.density
@@ -71,6 +87,14 @@ class KeysView(context: Context, private val host: Host) : View(context) {
     var keyAlpha = .13f
         set(v) { field = v; rebuildShaders(); invalidate() }
     var fullMotion = true
+    /** Theme sáng: chữ tối, không đổ bóng chữ. */
+    var light = false
+        set(v) { field = v; invalidate() }
+    private val ink get() = if (light) 0xFF1E1A33.toInt() else Color.WHITE
+    var stickerThumbs: List<Thumb> = emptyList()
+        set(v) { field = v; if (panel == Panel.STICKER && width > 0) layoutTray(); invalidate() }
+    var clipThumbs: List<Thumb> = emptyList()
+        set(v) { field = v; if (panel == Panel.CLIP && width > 0) layoutTray(); invalidate() }
 
     class Key(val code: String, val flex: Float, val fn: Boolean, val space: Boolean) {
         var label = code
@@ -153,8 +177,8 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             }
         } else {
             val r = listOf(
-                Key("ABC", 1f, true, false), Key("EMO", 2f, false, true),
-                Key("STK", 2f, false, true), Key("DEL", 1f, true, false),
+                Key("ABC", 1f, true, false), Key("EMO", 1.7f, false, true),
+                Key("STK", 1.7f, false, true), Key("CLIP", 1.7f, false, true), Key("DEL", 1f, true, false),
             )
             rows = listOf(r); keys.addAll(r)
         }
@@ -168,7 +192,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             "SPACE" -> if (vietnamese) "Tiếng Việt" else "English"
             "SHIFT" -> if (caps) "⇪" else "⇧"
             "DEL" -> "⌫"; "NUM" -> "123"; "SYM" -> "#+="; "ABC" -> "ABC"
-            "ENTER" -> enterLabel; "EMO" -> "Emoji"; "STK" -> "Sticker"
+            "ENTER" -> enterLabel; "EMO" -> "Emoji"; "STK" -> "Sticker"; "CLIP" -> "Bộ nhớ"
             else -> if (layer == Layer.ABC && up) k.code.uppercase() else k.code
         }
     }
@@ -229,10 +253,17 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         trayCells.clear()
         val pad = dp(4f)
         val inner = RectF(trayRect.left + pad, trayRect.top + pad, trayRect.right - pad, trayRect.bottom - pad)
-        if (panel == Panel.STICKER) {
+        if (panel == Panel.CLIP) {
+            val cols = 2; val g = dp(8f); val ch = dp(64f)
+            val cw = (inner.width() - g) / cols
+            for (i in clipThumbs.indices) {
+                val cx = inner.left + (i % cols) * (cw + g); val cy = inner.top + (i / cols) * (ch + g)
+                trayCells += RectF(cx, cy, cx + cw, cy + ch)
+            }
+        } else if (panel == Panel.STICKER) {
             val cols = 4; val gx = dp(10f); val gy = dp(4f); val ch = dp(78f)
             val cw = (inner.width() - gx * (cols - 1)) / cols
-            for (i in Stickers.ALL.indices) {
+            for (i in stickerThumbs.indices) {
                 val cx = inner.left + (i % cols) * (cw + gx); val cy = inner.top + (i / cols) * (ch + gy)
                 trayCells += RectF(cx, cy, cx + cw, cy + ch)
             }
@@ -267,7 +298,12 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         val lang = BarItem("LANG", if (vietnamese) "VN" else "EN", false)
         val lw = textPaint.measureText("VN") + padH * 2
         lang.rect.set(width - padSide - dp(2f) - lw, y0, width - padSide - dp(2f), y1)
-        val limit = lang.rect.left - gap
+        // nút bộ nhớ tạm cạnh VN
+        val clipBtn = BarItem("CLIP", "📋", false)
+        val cw = textPaint.measureText("📋") + padH * 1.4f
+        clipBtn.rect.set(lang.rect.left - gap - cw, y0, lang.rect.left - gap, y1)
+        barItems += clipBtn
+        val limit = clipBtn.rect.left - gap
         for (s in suggestions) {
             val w = textPaint.measureText(s) + padH * 2
             if (x + w > limit) break
@@ -302,6 +338,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         panel = if (panel == p) Panel.KEYS else p
         if (panel != Panel.KEYS) trayOpenedAt = SystemClock.uptimeMillis()
         switchedAt = SystemClock.uptimeMillis()
+        if (panel != Panel.KEYS) host.onPanelOpened(panel)
         buildKeys(); invalidate()
     }
 
@@ -344,6 +381,22 @@ class KeysView(context: Context, private val host: Host) : View(context) {
     private var trayDownScroll = 0f
     private var trayTouching = false
     private var barDown: BarItem? = null
+    private var longFired = false
+    private val longPress = Runnable {
+        val i = trayIndexAt(fingerX, fingerY)
+        if (trayTouching && !trayScrolling && i >= 0) {
+            longFired = true
+            trayPressAt[i] = SystemClock.uptimeMillis()
+            host.onTrayLongPress(panel, i)
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            invalidate()
+        }
+    }
+
+    private fun trayIndexAt(x: Float, y: Float): Int {
+        val yy = y + trayScroll
+        return trayCells.indexOfFirst { it.contains(x, yy) }
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -354,7 +407,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
                 val x = e.getX(0); val y = e.getY(0)
                 fingerX = x; fingerY = y
                 if (trayTouching) {
-                    if (!trayScrolling && abs(y - trayDownY) > touchSlop) trayScrolling = true
+                    if (!trayScrolling && abs(y - trayDownY) > touchSlop) { trayScrolling = true; repeatHandler.removeCallbacks(longPress) }
                     if (trayScrolling) {
                         trayScroll = (trayDownScroll - (y - trayDownY)).coerceIn(0f, max(0f, trayContentH - trayRect.height()))
                     }
@@ -372,7 +425,9 @@ class KeysView(context: Context, private val host: Host) : View(context) {
                 invalidate()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (trayTouching && !trayScrolling && e.actionMasked == MotionEvent.ACTION_UP) trayTap(e.x, e.y)
+                repeatHandler.removeCallbacks(longPress)
+                if (trayTouching && !trayScrolling && !longFired && e.actionMasked == MotionEvent.ACTION_UP) trayTap(e.x, e.y)
+                longFired = false
                 barDown?.let { if (it.rect.contains(e.x, e.y) && e.actionMasked == MotionEvent.ACTION_UP) barTap(it) }
                 barDown = null
                 trayTouching = false; trayScrolling = false
@@ -394,6 +449,8 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         }
         if (panel != Panel.KEYS && trayRect.contains(x, y)) {
             trayTouching = true; trayDownY = y; trayDownScroll = trayScroll; trayScrolling = false
+            longFired = false
+            if (panel != Panel.EMOJI) repeatHandler.postDelayed(longPress, 500)
             return
         }
         val k = keyAt(x, y) ?: return
@@ -417,6 +474,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             "ABC" -> showKeys(Layer.ABC)
             "EMO" -> { panel = Panel.KEYS; setPanel(Panel.EMOJI) }
             "STK" -> { panel = Panel.KEYS; setPanel(Panel.STICKER) }
+            "CLIP" -> { panel = Panel.KEYS; setPanel(Panel.CLIP) }
             else -> {
                 val code = if (layer == Layer.ABC && (shift || caps) && k.code.length == 1) k.code.uppercase() else k.code
                 host.onKey(code)
@@ -438,6 +496,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         when (b.id) {
             "STK" -> setPanel(Panel.STICKER)
             "EMO" -> setPanel(Panel.EMOJI)
+            "CLIP" -> setPanel(Panel.CLIP)
             "LANG" -> host.onToggleLanguage()
             "SUG" -> host.onSuggestion(b.text)
         }
@@ -445,12 +504,15 @@ class KeysView(context: Context, private val host: Host) : View(context) {
     }
 
     private fun trayTap(x: Float, y: Float) {
-        val yy = y + trayScroll
-        val i = trayCells.indexOfFirst { it.contains(x, yy) }
+        val i = trayIndexAt(x, y)
         if (i < 0) return
         trayPressAt[i] = SystemClock.uptimeMillis()
         val r = RectF(trayCells[i]).apply { offset(0f, -trayScroll) }
-        if (panel == Panel.STICKER) host.onSticker(i, r) else host.onEmoji(Stickers.EMOJI[i])
+        when (panel) {
+            Panel.STICKER -> host.onSticker(i, r)
+            Panel.CLIP -> host.onClip(i)
+            else -> host.onEmoji(Stickers.EMOJI[i])
+        }
         host.onKeyPressed(r, null, false)
     }
 
@@ -493,6 +555,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         for (b in barItems) {
             val pressed = b === barDown ||
                 (b.id == "STK" && panel == Panel.STICKER) || (b.id == "EMO" && panel == Panel.EMOJI) ||
+                (b.id == "CLIP" && panel == Panel.CLIP) ||
                 (b.id == "LANG" && vietnamese)
             if (!b.plain || b === barDown) {
                 keyPaint.shader = null; keyPaint.color = white(if (pressed) .32f else .10f)
@@ -500,7 +563,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
                 strokePaint.shader = null; strokePaint.strokeWidth = dp(1f); strokePaint.color = white(if (pressed) .6f else .2f)
                 c.drawRoundRect(b.rect, dp(18f), dp(18f), strokePaint)
             }
-            textPaint.color = Color.WHITE
+            textPaint.color = ink
             c.drawText(b.text, b.rect.centerX(), b.rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
         }
     }
@@ -520,7 +583,8 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         c.save()
         c.scale(s, s, r.centerX(), r.centerY())
         val selected = (k.code == "SHIFT" && (shift || caps)) ||
-            (k.code == "EMO" && panel == Panel.EMOJI) || (k.code == "STK" && panel == Panel.STICKER)
+            (k.code == "EMO" && panel == Panel.EMOJI) || (k.code == "STK" && panel == Panel.STICKER) ||
+            (k.code == "CLIP" && panel == Panel.CLIP)
 
         // nền phím + bóng đổ / phát sáng
         if (k.down) {
@@ -573,9 +637,9 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         val dark = selected && k.code == "SHIFT" || (selected && panel != Panel.KEYS)
         textPaint.textSize = if (k.fn || k.space || k.label.length > 2) dp(15f) else dp(20f)
         if (k.code == "DEL" || k.code == "SHIFT") textPaint.textSize = dp(19f)
-        textPaint.color = if (dark) 0xFF2A1050.toInt() else Color.WHITE
+        textPaint.color = if (dark) 0xFF2A1050.toInt() else ink
         textPaint.alpha = alpha
-        if (!dark) textPaint.setShadowLayer(dp(2f), 0f, dp(1f), Color.argb(64, 0, 0, 0)) else textPaint.clearShadowLayer()
+        if (!dark && !light) textPaint.setShadowLayer(dp(2f), 0f, dp(1f), Color.argb(64, 0, 0, 0)) else textPaint.clearShadowLayer()
         c.drawText(k.label, r.centerX(), r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
         textPaint.clearShadowLayer()
         c.restore()
@@ -615,19 +679,85 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             c.scale(s, s, r.centerX(), r.centerY())
             val a = (alpha * min(1f, t * 2f)).toInt()
             if (panel == Panel.STICKER) {
-                val bmp = Stickers.bitmap(i)
-                val side = min(r.width(), r.height()) - dp(4f)
-                val dst = RectF(r.centerX() - side / 2, r.centerY() - side / 2, r.centerX() + side / 2, r.centerY() + side / 2)
-                emojiPaint.alpha = a
-                c.drawBitmap(bmp, null, dst, emojiPaint)
+                val th = stickerThumbs.getOrNull(i)
+                val bmp = th?.bitmap
+                if (bmp != null) {
+                    val side = min(r.width(), r.height()) - dp(4f)
+                    val sc = side / max(bmp.width, bmp.height)
+                    val bw = bmp.width * sc; val bh = bmp.height * sc
+                    val dst = RectF(r.centerX() - bw / 2, r.centerY() - bh / 2, r.centerX() + bw / 2, r.centerY() + bh / 2)
+                    emojiPaint.alpha = a
+                    c.drawBitmap(bmp, null, dst, emojiPaint)
+                }
+                th?.badge?.let { drawBadge(c, it, r, a) }
+            } else if (panel == Panel.CLIP) {
+                drawClipCell(c, clipThumbs.getOrNull(i), r, a)
             } else {
                 emojiPaint.textSize = dp(26f); emojiPaint.alpha = a
                 c.drawText(Stickers.EMOJI[i], r.centerX(), r.centerY() - (emojiPaint.descent() + emojiPaint.ascent()) / 2, emojiPaint)
             }
             c.restore()
         }
+        if (trayCells.isEmpty() && (panel == Panel.CLIP || panel == Panel.STICKER)) {
+            textPaint.textSize = dp(14f); textPaint.color = ink; textPaint.alpha = (alpha * .75f).toInt()
+            val msg = if (panel == Panel.CLIP) "Chưa có gì. Sao chép chữ hoặc ảnh rồi mở lại khay này."
+            else "Chưa có sticker. Thêm trong app cài đặt."
+            c.drawText(msg, trayRect.centerX(), trayRect.centerY() + trayScroll, textPaint)
+        }
         c.restore()
         return anim
+    }
+
+    private fun drawBadge(c: Canvas, text: String, r: RectF, a: Int) {
+        textPaint.textSize = dp(10f)
+        val w = textPaint.measureText(text) + dp(8f)
+        val b = RectF(r.right - w - dp(2f), r.top + dp(2f), r.right - dp(2f), r.top + dp(16f))
+        keyPaint.shader = null; keyPaint.color = 0xCC2A1050.toInt(); keyPaint.alpha = a * 204 / 255
+        c.drawRoundRect(b, dp(7f), dp(7f), keyPaint)
+        textPaint.color = Color.WHITE; textPaint.alpha = a
+        c.drawText(text, b.centerX(), b.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
+    }
+
+    private fun drawClipCell(c: Canvas, th: Thumb?, r: RectF, a: Int) {
+        keyPaint.shader = null; keyPaint.color = white(if (light) .55f else .14f); keyPaint.alpha = a * Color.alpha(keyPaint.color) / 255
+        c.drawRoundRect(r, dp(14f), dp(14f), keyPaint)
+        strokePaint.shader = null; strokePaint.strokeWidth = dp(1f); strokePaint.color = white(.25f)
+        c.drawRoundRect(r, dp(14f), dp(14f), strokePaint)
+        th ?: return
+        val bmp = th.bitmap
+        if (bmp != null) {
+            clip.reset(); clip.addRoundRect(r, dp(14f), dp(14f), Path.Direction.CW)
+            c.save(); c.clipPath(clip)
+            val sc = max(r.width() / bmp.width, r.height() / bmp.height)
+            val bw = bmp.width * sc; val bh = bmp.height * sc
+            emojiPaint.alpha = a
+            c.drawBitmap(bmp, null, RectF(r.centerX() - bw / 2, r.centerY() - bh / 2, r.centerX() + bw / 2, r.centerY() + bh / 2), emojiPaint)
+            c.restore()
+        } else if (th.text != null) {
+            textPaint.textSize = dp(13f); textPaint.color = ink; textPaint.alpha = a
+            textPaint.textAlign = Paint.Align.LEFT
+            val pad = dp(10f)
+            val lines = wrap(th.text.replace('\n', ' '), r.width() - pad * 2, 2)
+            var y = r.top + pad - textPaint.ascent()
+            for (ln in lines) { c.drawText(ln, r.left + pad, y, textPaint); y += textPaint.fontSpacing }
+            textPaint.textAlign = Paint.Align.CENTER
+        }
+        th.badge?.let { drawBadge(c, it, r, a) }
+    }
+
+    /** Cắt chữ thành tối đa n dòng vừa chiều rộng, dòng cuối thêm "…". */
+    private fun wrap(t: String, w: Float, n: Int): List<String> {
+        val out = ArrayList<String>()
+        var rest = t.trim()
+        while (rest.isNotEmpty() && out.size < n) {
+            var cnt = textPaint.breakText(rest, true, w, null).coerceAtLeast(1)
+            if (out.size == n - 1 && cnt < rest.length) {
+                cnt = textPaint.breakText(rest, true, w - textPaint.measureText("…"), null).coerceAtLeast(1)
+                out += rest.substring(0, cnt) + "…"; break
+            }
+            out += rest.substring(0, cnt); rest = rest.substring(cnt).trimStart()
+        }
+        return out
     }
 
     override fun onDetachedFromWindow() {

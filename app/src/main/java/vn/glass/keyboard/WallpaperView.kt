@@ -38,7 +38,14 @@ class WallpaperView(context: Context) : View(context) {
     var translucent = false
         set(v) { field = v; invalidate() }
 
-    private class Blob(val sizeDp: Float, val xFrac: Float, val yFrac: Float, val color: Int, val delay: Float) {
+    var theme: KeyboardTheme = KeyboardTheme.ALL[0]
+        set(v) {
+            field = v
+            for (i in blobs.indices) blobs[i].color = v.blobs[i]
+            rebuildBase(); rebuildTint(); invalidate()
+        }
+
+    private class Blob(val sizeDp: Float, val xFrac: Float, val yFrac: Float, var color: Int, val delay: Float) {
         var pulseAt = 0L
     }
 
@@ -74,21 +81,24 @@ class WallpaperView(context: Context) : View(context) {
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        rebuildBase(); rebuildTint(); fitImage()
+    }
+
+    private fun rebuildBase() {
+        if (height == 0) return
         basePaint.shader = LinearGradient(
-            0f, 0f, w * .34f, h.toFloat(),
-            intArrayOf(0xFF2B0F5E.toInt(), 0xFF120A2E.toInt(), 0xFF3A0F2A.toInt()), floatArrayOf(0f, .55f, 1f),
-            Shader.TileMode.CLAMP,
+            0f, 0f, width * .34f, height.toFloat(), theme.base, floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP,
         )
-        rebuildTint(); fitImage()
     }
 
     private fun rebuildTint() {
         if (height == 0) return
-        // linear-gradient(180deg, rgba(255,255,255,tint+.06), rgba(20,16,40,tint+.12))
+        // linear-gradient(180deg, rgba(255,255,255,tint+.06), rgba(20,16,40,tint+.12)); theme sáng thì phủ trắng đục
+        val bottom = if (theme.light) Color.argb(((tint + .18f) * 255).toInt(), 255, 255, 255)
+        else Color.argb(((tint + .12f) * 255).toInt(), 20, 16, 40)
         tintPaint.shader = LinearGradient(
             0f, 0f, 0f, height.toFloat(),
-            Color.argb(((tint + .06f) * 255).toInt(), 255, 255, 255),
-            Color.argb(((tint + .12f) * 255).toInt(), 20, 16, 40), Shader.TileMode.CLAMP,
+            Color.argb(((tint + .06f) * 255).toInt(), 255, 255, 255), bottom, Shader.TileMode.CLAMP,
         )
     }
 

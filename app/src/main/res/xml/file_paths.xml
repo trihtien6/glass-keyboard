@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Các thư mục bàn phím được chia sẻ ảnh qua FileProvider (gửi sticker / ảnh dán). -->
 <paths>
     <cache-path name="stickers" path="stickers/" />
+    <cache-path name="clip" path="clip/" />
+    <files-path name="mine" path="my_stickers/" />
 </paths>

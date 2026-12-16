@@ -1,0 +1,172 @@
+package vn.glass.keyboard
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.net.Uri
+import android.webkit.MimeTypeMap
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.PI
+import kotlin.math.cos
+
+/**
+ * Kho sticker: 8 sticker tự vẽ (gửi dạng GIF động) + "Sticker của tôi" — ảnh PNG/WebP/GIF/JPG
+ * bạn thêm từ máy hoặc lưu từ bộ nhớ tạm. Tất cả nằm trong bộ nhớ riêng của app.
+ */
+object StickerStore {
+    const val MAX_BYTES = 12L * 1024 * 1024
+
+    sealed class Item {
+        data class Builtin(val index: Int) : Item()
+        data class Mine(val file: File) : Item()
+    }
+
+    fun userDir(ctx: Context) = File(ctx.filesDir, "my_stickers").apply { mkdirs() }
+
+    fun mine(ctx: Context): List<File> =
+        userDir(ctx).listFiles()?.filter { it.isFile && it.length() > 0 }?.sortedByDescending { it.lastModified() } ?: emptyList()
+
+    fun items(ctx: Context): List<Item> =
+        Stickers.ALL.indices.map { Item.Builtin(it) } + mine(ctx).map { Item.Mine(it) }
+
+    fun mimeOf(f: File): String = when (f.extension.lowercase()) {
+        "gif" -> "image/gif"; "webp" -> "image/webp"; "jpg", "jpeg" -> "image/jpeg"; else -> "image/png"
+    }
+
+    private fun extOf(mime: String?): String? = when (mime?.lowercase()) {
+        "image/gif" -> "gif"; "image/webp" -> "webp"; "image/jpeg", "image/jpg" -> "jpg"; "image/png" -> "png"
+        else -> mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }?.takeIf { it in setOf("gif", "webp", "jpg", "png") }
+    }
+
+    // ---------------- ảnh thu nhỏ ----------------
+
+    private val thumbs = HashMap<String, Bitmap>()
+
+    @Synchronized
+    fun thumb(f: File, size: Int = 240): Bitmap? {
+        val key = "${f.path}:${f.lastModified()}:$size"
+        thumbs[key]?.let { return it }
+        val b = decodeSampled(f, size) ?: return null
+        if (thumbs.size > 160) thumbs.clear()
+        thumbs[key] = b
+        return b
+    }
+
+    /** Giải mã ảnh thu nhỏ (với GIF lấy khung đầu). */
+    fun decodeSampled(f: File, size: Int): Bitmap? = runCatching {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f.path, o)
+        var s = 1
+        while (o.outWidth / (s * 2) >= size && o.outHeight / (s * 2) >= size) s *= 2
+        BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = s })
+    }.getOrNull()
+
+    // ---------------- thêm sticker ----------------
+
+    /** Chép ảnh từ Uri (bộ chọn ảnh, bộ nhớ tạm) vào "Sticker của tôi". Trả null nếu không phải ảnh dùng được. */
+    fun importUri(ctx: Context, uri: Uri, mimeHint: String? = null): File? = runCatching {
+        val mime = ctx.contentResolver.getType(uri) ?: mimeHint
+        val ext = extOf(mime) ?: "png"
+        val out = File(userDir(ctx), "s_${System.currentTimeMillis()}_${(Math.random() * 1000).toInt()}.$ext")
+        ctx.contentResolver.openInputStream(uri)?.use { input ->
+            FileOutputStream(out).use { o -> copyLimited(input, o) }
+        } ?: return null
+        validate(out)
+    }.getOrNull()
+
+    fun importFile(ctx: Context, src: File): File? = runCatching {
+        val out = File(userDir(ctx), "s_${System.currentTimeMillis()}.${src.extension.ifEmpty { "png" }}")
+        src.copyTo(out, overwrite = true)
+        validate(out)
+    }.getOrNull()
+
+    private fun validate(f: File): File? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f.path, o)
+        if (o.outWidth <= 0 || o.outHeight <= 0) { f.delete(); return null }
+        return f
+    }
+
+    private fun copyLimited(input: java.io.InputStream, out: java.io.OutputStream) {
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > MAX_BYTES) throw IllegalStateException("ảnh quá lớn")
+            out.write(buf, 0, n)
+        }
+    }
+
+    /**
+     * Nhập mọi ảnh PNG/GIF/WebP/JPG trong một file ZIP (ví dụ bộ sticker bạn tải về).
+     * Tên file trong máy do app tự đặt (không dùng đường dẫn trong zip), giới hạn số lượng và dung lượng.
+     */
+    fun importZip(ctx: Context, uri: Uri, maxFiles: Int = 1000): Int {
+        var count = 0
+        val stamp = System.currentTimeMillis()
+        ctx.contentResolver.openInputStream(uri)?.use { raw ->
+            java.util.zip.ZipInputStream(raw.buffered()).use { zip ->
+                while (count < maxFiles) {
+                    val e = zip.nextEntry ?: break
+                    if (e.isDirectory) continue
+                    val ext = e.name.substringAfterLast('.', "").lowercase()
+                    if (ext !in setOf("png", "gif", "webp", "jpg", "jpeg")) continue
+                    val base = e.name.substringAfterLast('/').substringBeforeLast('.').filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(40)
+                    val out = File(userDir(ctx), "z_${stamp}_${"%04d".format(count)}_$base.$ext")
+                    val ok = runCatching { FileOutputStream(out).use { o -> copyLimited(zip, o) }; true }.getOrDefault(false)
+                    if (ok && validate(out) != null) {
+                        out.setLastModified(stamp - count)   // giữ thứ tự trong zip
+                        count++
+                    } else out.delete()
+                }
+            }
+        }
+        return count
+    }
+
+    fun deleteAllMine(ctx: Context) { userDir(ctx).listFiles()?.forEach { it.delete() } }
+
+    // ---------------- GIF động cho sticker tự vẽ ----------------
+
+    /**
+     * Sticker tự vẽ dạng GIF: lắc lư như CSS `wob` của demo
+     * (2.6s: xoay -4° ↔ 4°, nhún lên 4px, tâm xoay 50% 90%).
+     */
+    fun builtinGif(ctx: Context, i: Int, size: Int = 240): File {
+        val dir = File(ctx.cacheDir, "stickers").apply { mkdirs() }
+        val f = File(dir, "sticker_${Stickers.ALL[i].type}.gif")
+        if (f.exists() && f.length() > 0) return f
+        synchronized(this) {
+            if (f.exists() && f.length() > 0) return f
+            val frames = 16
+            val enc = GifEncoder(size, size)
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val px = IntArray(size * size)
+            val c = Canvas(bmp)
+            for (k in 0 until frames) {
+                val t = k / frames.toFloat()
+                val wave = cos(2 * PI * t).toFloat()        // 1 → -1 → 1
+                val angle = -4f * wave
+                val ty = -4f * (1 - wave) / 2
+                bmp.eraseColor(0)
+                c.save()
+                c.scale(size / 120f, size / 120f)
+                c.translate(0f, ty)
+                c.rotate(angle, 60f, 108f)
+                Stickers.draw(c, Stickers.ALL[i])
+                c.restore()
+                bmp.getPixels(px, 0, size, 0, 0, size, size)
+                enc.addFrame(px, 16)                        // 16 khung × 0.16s ≈ 2.6s
+            }
+            bmp.recycle()
+            val tmp = File(dir, f.name + ".tmp")
+            tmp.writeBytes(enc.encode())
+            tmp.renameTo(f)
+        }
+        return f
+    }
+}

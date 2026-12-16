@@ -28,6 +28,10 @@ Giao diện, chuyển động và cách dùng theo bản demo web trong [`docs/d
 | Gợi ý từ | Thanh trên cùng; từ điển cơ bản (`app/src/main/assets/vi_words.txt`) + từ bạn hay gõ. Khớp cả khi chưa gõ dấu. |
 | Bố cục | Chữ / số / ký hiệu, Shift (bấm 2 lần = Caps), giữ ⌫ để xoá liên tục, Enter đổi nhãn theo ô nhập (Gửi / Tìm / Xong / Tiếp / Đi). Tự viết hoa đầu câu. |
 | Sticker & Emoji | Hàng dưới: ABC / Emoji / Sticker / ⌫. Sticker gửi bằng Commit Content API (PNG qua FileProvider); app không hỗ trợ thì chép ảnh vào bộ nhớ tạm và báo Toast. 8 nhân vật tự vẽ, vẽ lại từ SVG của demo. |
+| Theme | 7 theme: Tím đêm, Hoàng hôn, Đại dương, Rừng xanh, Kẹo hồng, Sáng (chữ tối), Đen tuyền. Chọn trong app. |
+| Sticker GIF | 8 sticker tự vẽ được gửi dạng **GIF động** (lắc lư như demo), mã hoá ngay trong máy (`GifEncoder.kt`). App không nhận GIF thì gửi PNG. |
+| Sticker của tôi | Thêm ảnh PNG/GIF/WebP/JPG từ máy, hoặc **nhập cả bộ sticker trong file .zip** (tối đa 1000 ảnh, mỗi ảnh ≤ 12 MB). Lưu trong bộ nhớ riêng của app, xoá được trong cài đặt. |
+| Bộ nhớ tạm (📋) | Khay chứa chữ và ảnh vừa sao chép (vd. "Sao chép hình ảnh" trong Chrome). **Chạm để dán thẳng vào ô chat** (ảnh gửi bằng Commit Content API), nhấn giữ ảnh để lưu thành sticker, nhấn giữ chữ để xoá. Chỉ giữ trong RAM khi bàn phím chạy, bỏ qua nội dung đánh dấu nhạy cảm (mật khẩu), tắt được trong cài đặt. |
 | Kính lỏng | 3 mức **Thật / Tự nhiên / Mềm**. Android 13+: AGSL RuntimeShader khúc xạ theo SDF ở mép phím + giọt kính theo ngón tay, có tán sắc. Android 12: chỉ làm mờ (RenderEffect). Cũ hơn: nền trong suốt đơn giản. Tuỳ chọn thử nghiệm làm mờ app phía sau (cross-window blur). |
 | Chuyển động | Trượt lên khi mở, phím lún + phát sáng rồi nảy lò xo, gợn sóng, bong bóng phóng to phím, giọt kính kéo dãn theo tốc độ, tia sáng, rung như thạch, vệt sáng lướt định kỳ, khay bật ra lần lượt, rung phản hồi. Tắt "Chuyển động đầy đủ" để tiết kiệm pin. |
 | Cài đặt | Hướng dẫn bật, mức kính, hình nền (gradient động hoặc ảnh của bạn), âm thanh, rung, tia sáng, Telex/VNI, ô gõ thử. |
@@ -64,6 +68,10 @@ GitHub Actions (`.github/workflows/build.yml`): mỗi lần push chạy test + b
 | `WallpaperView.kt` | Nền gradient với đốm màu trôi / ảnh người dùng |
 | `GlassEffect.kt` | Shader AGSL + bản đồ khúc xạ mép phím |
 | `Stickers.kt` | Vẽ 8 sticker từ path SVG, xuất PNG |
+| `StickerStore.kt` | Kho sticker: GIF động của sticker tự vẽ, sticker của bạn, nhập ZIP |
+| `GifEncoder.kt` | Mã hoá GIF động (LZW), có test giải mã lại bằng ImageIO |
+| `ClipHistory.kt` | Lịch sử bộ nhớ tạm (chữ + ảnh) |
+| `Themes.kt` | Danh sách theme |
 | `SettingsActivity.kt` | Màn hình cài đặt |
 
 ## Giấy phép và ghi công
@@ -75,4 +83,5 @@ Mã nguồn tự viết, phát hành theo **MIT** (`LICENSE`). Không chép mã 
 - [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) (Apache-2.0) — ý tưởng dùng RuntimeShader + RenderEffect.
 
 Nếu sau này chép mã từ HeliBoard thì toàn bộ app phải chuyển sang GPL-3.0.
-Sticker là nhân vật tự vẽ, không dùng nhân vật có bản quyền.
+Sticker có sẵn là nhân vật tự vẽ, không dùng nhân vật có bản quyền. App không kèm sticker của bên thứ ba;
+bộ sticker bạn tự nhập (ảnh, file zip) chỉ nằm trong máy bạn.

@@ -40,6 +40,13 @@ class Prefs(context: Context) {
     var customWallpaper: Boolean
         get() = sp.getBoolean(K_WALL, false)
         set(v) = sp.edit().putBoolean(K_WALL, v).apply()
+    var theme: Int
+        get() = sp.getInt(K_THEME, 0)
+        set(v) = sp.edit().putInt(K_THEME, v).apply()
+    /** Lưu lịch sử bộ nhớ tạm (chỉ trong RAM khi bàn phím chạy) để dán lại chữ / ảnh. */
+    var clipHistory: Boolean
+        get() = sp.getBoolean(K_CLIP, true)
+        set(v) = sp.edit().putBoolean(K_CLIP, v).apply()
     var wallpaperStamp: Long
         get() = sp.getLong(K_WALL_STAMP, 0)
         set(v) = sp.edit().putLong(K_WALL_STAMP, v).apply()
@@ -49,6 +56,7 @@ class Prefs(context: Context) {
         const val K_SOUND = "sound"; const val K_VIB = "vibrate"; const val K_SPARKS = "sparks"
         const val K_MOTION = "motion"; const val K_BEHIND = "blur_behind"; const val K_LEARN = "learn"
         const val K_WALL = "wallpaper"; const val K_WALL_STAMP = "wallpaper_stamp"
+        const val K_THEME = "theme"; const val K_CLIP = "clip_history"
 
         /** [tên, blur dp, tint, độ trắng phím, độ khúc xạ, tán sắc] — ba mức của demo. */
         val MODES = listOf(

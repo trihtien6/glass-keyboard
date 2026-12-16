@@ -18,7 +18,9 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
+import android.app.AlertDialog
 import android.widget.Button
+import android.widget.HorizontalScrollView
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -36,6 +38,8 @@ class SettingsActivity : Activity() {
     private lateinit var modeRow: LinearLayout
     private lateinit var methodRow: LinearLayout
     private lateinit var wallRow: LinearLayout
+    private lateinit var themeRow: LinearLayout
+    private lateinit var stickerInfo: TextView
     private val d by lazy { resources.displayMetrics.density }
     private fun dp(v: Int) = (v * d).toInt()
 
@@ -101,6 +105,45 @@ class SettingsActivity : Activity() {
         modeRow = row(); glass.addView(modeRow)
 
         // --- Hình nền ---
+        val themes = card(col, "Theme")
+        themes.addView(text("Màu nền và chữ của bàn phím. Theme \"Sáng\" dùng chữ tối.", 14, alpha = .7f))
+        themeRow = row()
+        themes.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(themeRow)
+        })
+
+        val stickers = card(col, "Sticker của tôi")
+        stickers.addView(text("Thêm ảnh PNG / GIF / WebP từ máy, hoặc cả bộ sticker trong một file .zip. " +
+            "Trong bàn phím: khay Sticker để gửi; khay Bộ nhớ (📋) chứa chữ và ảnh bạn vừa sao chép — chạm để dán thẳng vào chat, " +
+            "nhấn giữ ảnh để lưu thành sticker.", 14, alpha = .7f))
+        stickerInfo = text("", 14, alpha = .85f)
+        stickers.addView(stickerInfo)
+        val sRow = row()
+        sRow.addView(pill("Thêm ảnh…", true) {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }, REQ_STICKERS)
+        })
+        sRow.addView(pill("Nhập file ZIP…", false) {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+            }, REQ_ZIP)
+        })
+        stickers.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(sRow) })
+        stickers.addView(pill("Xoá tất cả sticker của tôi", false) {
+            AlertDialog.Builder(this)
+                .setTitle("Xoá tất cả sticker của tôi?")
+                .setMessage("Các sticker bạn đã thêm sẽ bị xoá khỏi bàn phím. 8 sticker có sẵn vẫn còn.")
+                .setNegativeButton("Huỷ", null)
+                .setPositiveButton("Xoá") { _, _ -> StickerStore.deleteAllMine(this); refresh() }
+                .show()
+        })
+
         val wall = card(col, "Hình nền bàn phím")
         wallRow = row(); wall.addView(wallRow)
 
@@ -117,6 +160,7 @@ class SettingsActivity : Activity() {
         opts.addView(switch("Chuyển động đầy đủ (tắt để tiết kiệm pin)", prefs.fullMotion) { prefs.fullMotion = it })
         opts.addView(switch("Làm mờ app phía sau (thử nghiệm, Android 12+)", prefs.blurBehind) { prefs.blurBehind = it })
         opts.addView(switch("Học từ mới để gợi ý (chỉ lưu trong máy)", prefs.learnWords) { prefs.learnWords = it })
+        opts.addView(switch("Lưu lịch sử bộ nhớ tạm (chỉ khi bàn phím đang chạy, không lưu mật khẩu)", prefs.clipHistory) { prefs.clipHistory = it })
         opts.addView(pill("Xoá các từ đã học", false) {
             Suggestions.clearLearned(this); toast("Đã xoá từ đã học")
         })
@@ -147,6 +191,9 @@ class SettingsActivity : Activity() {
         methodRow.removeAllViews()
         methodRow.addView(pill("Telex", !prefs.vni) { prefs.vni = false; refresh() })
         methodRow.addView(pill("VNI", prefs.vni) { prefs.vni = true; refresh() })
+        themeRow.removeAllViews()
+        KeyboardTheme.ALL.forEachIndexed { i, t -> themeRow.addView(themePill(t, prefs.theme == i) { prefs.theme = i; refresh() }) }
+        stickerInfo.text = "Đang có ${StickerStore.mine(this).size} sticker của bạn + ${Stickers.ALL.size} sticker GIF có sẵn."
         wallRow.removeAllViews()
         wallRow.addView(pill("Gradient động", !prefs.customWallpaper) { prefs.customWallpaper = false; refresh() })
         wallRow.addView(pill(if (prefs.customWallpaper) "Đổi ảnh…" else "Chọn ảnh…", prefs.customWallpaper) {
@@ -160,7 +207,19 @@ class SettingsActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_IMAGE && resultCode == RESULT_OK) data?.data?.let { saveWallpaper(it) }
+        if (resultCode != RESULT_OK || data == null) return
+        when (requestCode) {
+            REQ_IMAGE -> data.data?.let { saveWallpaper(it) }
+            REQ_STICKERS -> {
+                val uris = ArrayList<Uri>()
+                data.clipData?.let { cd -> for (i in 0 until cd.itemCount) uris += cd.getItemAt(i).uri }
+                if (uris.isEmpty()) data.data?.let { uris += it }
+                inBackground("Đang thêm sticker…") { uris.count { StickerStore.importUri(this, it) != null } }
+            }
+            REQ_ZIP -> data.data?.let { uri ->
+                inBackground("Đang nhập sticker từ ZIP…") { StickerStore.importZip(this, uri) }
+            }
+        }
     }
 
     /** Thu nhỏ ảnh và lưu bản sao riêng của app (không cần quyền đọc bộ nhớ). */
@@ -240,5 +299,39 @@ class SettingsActivity : Activity() {
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
-    companion object { private const val REQ_IMAGE = 7 }
+    /** Nhập sticker ở luồng nền (zip vài trăm ảnh mất vài giây), xong thì báo số lượng. */
+    private fun inBackground(msg: String, work: () -> Int) {
+        toast(msg)
+        Thread {
+            val n = runCatching(work).getOrDefault(0)
+            runOnUiThread {
+                toast(if (n > 0) "Đã thêm $n sticker" else "Không tìm thấy ảnh dùng được")
+                refresh()
+            }
+        }.start()
+    }
+
+    /** Nút chọn theme: nền là gradient của theme, viền cam khi đang chọn. */
+    private fun themePill(t: KeyboardTheme, on: Boolean, click: () -> Unit) = Button(this).apply {
+        text = t.name; isAllCaps = false
+        setTextColor(t.textColor)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        minHeight = dp(52); minimumHeight = dp(52); minWidth = dp(96)
+        setPadding(dp(16), 0, dp(16), 0)
+        stateListAnimator = null
+        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(t.base[0], t.blobs[1], t.blobs[0])).apply {
+            cornerRadius = dp(18).toFloat()
+            setStroke(if (on) dp(3) else dp(1), if (on) 0xFFFF5A36.toInt() else 0x40FFFFFF)
+        }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            setMargins(0, dp(6), dp(8), 0)
+        }
+        setOnClickListener { click() }
+    }
+
+    companion object {
+        private const val REQ_IMAGE = 7
+        private const val REQ_STICKERS = 8
+        private const val REQ_ZIP = 9
+    }
 }

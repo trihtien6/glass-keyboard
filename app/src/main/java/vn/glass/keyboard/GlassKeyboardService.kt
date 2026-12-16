@@ -24,6 +24,7 @@ import androidx.core.content.FileProvider
 import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
+import java.io.File
 
 /** Dịch vụ bàn phím (IME): nhận phím từ KeyboardPanel, ghép Telex/VNI và gửi chữ vào ô nhập. */
 class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
@@ -37,12 +38,24 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
     private var allowLearning = true
     private var vibrator: Vibrator? = null
     private var audio: AudioManager? = null
+    private var clipboard: ClipboardManager? = null
+    private lateinit var clips: ClipHistory
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        if (prefs.clipHistory) clipboard?.let { clips.capture(it) }
+        val p = panel
+        if (p != null && p.keys.panel == KeysView.Panel.CLIP) p.keys.clipThumbs = clips.thumbs()
+    }
 
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
         words = Suggestions(this)
         audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        clips = ClipHistory(this)
+        clipboard = (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).also {
+            it.addPrimaryClipChangedListener(clipListener)
+        }
         vibrator = if (Build.VERSION.SDK_INT >= 31) {
             (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
         } else {
@@ -67,6 +80,13 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
     }
 
     override fun onEvaluateFullscreenMode() = false
+
+    override fun onDestroy() {
+        clipboard?.removePrimaryClipChangedListener(clipListener)
+        clips.clear()
+        worker.shutdownNow()
+        super.onDestroy()
+    }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
@@ -244,20 +264,90 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         panel?.keys?.suggestions = emptyList()
     }
 
-    // ---------------- sticker ----------------
+    // ---------------- sticker, ảnh, bộ nhớ tạm ----------------
+
+    private var stickerItems: List<StickerStore.Item> = emptyList()
+
+    override fun onPanelOpened(panel: KeysView.Panel) {
+        val p = this.panel ?: return
+        when (panel) {
+            KeysView.Panel.STICKER -> {
+                stickerItems = StickerStore.items(this)
+                p.keys.stickerThumbs = stickerItems.map { item ->
+                    when (item) {
+                        is StickerStore.Item.Builtin -> KeysView.Thumb(Stickers.bitmap(item.index), null, "GIF")
+                        is StickerStore.Item.Mine -> KeysView.Thumb(null, null,
+                            if (item.file.extension.equals("gif", true)) "GIF" else null) { StickerStore.thumb(item.file, 160) }
+                    }
+                }
+                // chuẩn bị sẵn GIF của sticker tự vẽ (mã hoá mất chút thời gian)
+                worker.execute { Stickers.ALL.indices.forEach { runCatching { StickerStore.builtinGif(this, it) } } }
+            }
+            KeysView.Panel.CLIP -> {
+                if (prefs.clipHistory) clipboard?.let { clips.capture(it) }
+                p.keys.clipThumbs = clips.thumbs()
+            }
+            else -> {}
+        }
+    }
 
     override fun onSticker(index: Int) {
         commitWord()
+        when (val item = stickerItems.getOrNull(index) ?: return) {
+            is StickerStore.Item.Builtin -> {
+                val label = "Sticker ${Stickers.ALL[item.index].label}"
+                if (accepts("image/gif")) sendImage(StickerStore.builtinGif(this, item.index), "image/gif", label)
+                else sendImage(Stickers.pngFile(this, item.index), "image/png", label)
+            }
+            is StickerStore.Item.Mine -> sendImage(item.file, StickerStore.mimeOf(item.file), "Sticker")
+        }
+    }
+
+    override fun onClip(index: Int) {
+        val e = clips.entries.getOrNull(index) ?: return
+        commitWord()
+        if (e.file != null) sendImage(e.file, e.mime ?: "image/png", "Ảnh")
+        else if (e.text != null) currentInputConnection?.commitText(e.text, 1)
+    }
+
+    override fun onTrayLongPress(panel: KeysView.Panel, index: Int) {
+        when (panel) {
+            KeysView.Panel.CLIP -> {
+                val e = clips.entries.getOrNull(index) ?: return
+                if (e.file != null) {
+                    val f = StickerStore.importFile(this, e.file)
+                    toast(if (f != null) "Đã lưu ảnh vào Sticker của tôi" else "Không lưu được ảnh này")
+                } else {
+                    clips.remove(index)
+                    this.panel?.keys?.clipThumbs = clips.thumbs()
+                    toast("Đã xoá khỏi bộ nhớ tạm")
+                }
+            }
+            KeysView.Panel.STICKER -> toast("Thêm hoặc xoá sticker trong app Bàn phím kính lỏng")
+            else -> {}
+        }
+    }
+
+    private fun accepts(mime: String): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        return EditorInfoCompat.getContentMimeTypes(info).any { ClipDescription.compareMimeTypes(mime, it) }
+    }
+
+    /**
+     * Gửi ảnh thẳng vào ô chat bằng Commit Content API. App không nhận kiểu ảnh này nhưng nhận PNG
+     * thì đổi sang PNG (GIF lấy khung đầu); không nhận ảnh nào thì chép vào bộ nhớ tạm và báo Toast.
+     */
+    private fun sendImage(file: File, mime: String, label: String) {
         val info = currentInputEditorInfo
         val ic = currentInputConnection
-        val file = Stickers.pngFile(this, index)
-        val uri = FileProvider.getUriForFile(this, "$packageName.stickers", file)
+        var f = file; var m = mime
         if (info != null && ic != null) {
-            val accepts = EditorInfoCompat.getContentMimeTypes(info).any { ClipDescription.compareMimeTypes("image/png", it) }
-            if (accepts) {
-                val content = InputContentInfoCompat(
-                    uri, ClipDescription("Sticker ${Stickers.ALL[index].label}", arrayOf("image/png")), null,
-                )
+            if (!accepts(m) && accepts("image/png")) {
+                toPng(file)?.let { f = it; m = "image/png" }
+            }
+            if (accepts(m)) {
+                val uri = FileProvider.getUriForFile(this, "$packageName.stickers", f)
+                val content = InputContentInfoCompat(uri, ClipDescription(label, arrayOf(m)), null)
                 var flags = 0
                 if (Build.VERSION.SDK_INT >= 25) flags = flags or InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION
                 else grantUriPermission(info.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -265,10 +355,20 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
             }
         }
         // App không nhận ảnh từ bàn phím → chép ảnh vào bộ nhớ tạm
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newUri(contentResolver, "Sticker", uri))
+        val uri = FileProvider.getUriForFile(this, "$packageName.stickers", file)
+        clipboard?.setPrimaryClip(ClipData.newUri(contentResolver, label, uri))
         Toast.makeText(this, getString(R.string.sticker_copied), Toast.LENGTH_SHORT).show()
     }
+
+    private fun toPng(src: File): File? = runCatching {
+        val b = android.graphics.BitmapFactory.decodeFile(src.path) ?: return null
+        val dir = File(cacheDir, "clip").apply { mkdirs() }
+        val out = File(dir, "conv_${src.nameWithoutExtension}.png")
+        java.io.FileOutputStream(out).use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        out
+    }.getOrNull()
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     // ---------------- phản hồi ----------------
 

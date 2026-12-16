@@ -30,6 +30,9 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
         fun onSuggestion(word: String)
         fun onSticker(index: Int)
         fun onEmoji(emoji: String)
+        fun onClip(index: Int)
+        fun onTrayLongPress(panel: KeysView.Panel, index: Int)
+        fun onPanelOpened(panel: KeysView.Panel)
         fun onToggleLanguage()
         fun onFeedback(view: View)
     }
@@ -73,7 +76,10 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
     fun applySettings(prefs: Prefs) {
         mode = Prefs.MODES[prefs.glassMode.coerceIn(0, 2)]
         fullMotion = prefs.fullMotion
-        keys.keyAlpha = mode.key
+        val theme = KeyboardTheme.get(prefs.theme)
+        keys.light = theme.light
+        keys.keyAlpha = mode.key + if (theme.light) .22f else 0f
+        wallpaper.theme = theme
         keys.fullMotion = fullMotion
         keys.vietnamese = prefs.vietnamese
         fx.fullMotion = fullMotion
@@ -172,6 +178,9 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
     override fun onKey(code: String) = actions.onKey(code)
     override fun onSuggestion(word: String) = actions.onSuggestion(word)
     override fun onEmoji(emoji: String) = actions.onEmoji(emoji)
+    override fun onClip(index: Int) = actions.onClip(index)
+    override fun onTrayLongPress(panel: KeysView.Panel, index: Int) = actions.onTrayLongPress(panel, index)
+    override fun onPanelOpened(panel: KeysView.Panel) = actions.onPanelOpened(panel)
     override fun onToggleLanguage() = actions.onToggleLanguage()
     override fun onSticker(index: Int, from: RectF) = actions.onSticker(index)
 
