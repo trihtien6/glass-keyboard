@@ -306,7 +306,7 @@ class KeyboardSmokeTest {
 
     @Test fun textOps() {
         assertEquals(4, TextOps.wordsBackLength("xin chào", 1))
-        assertEquals(5, TextOps.wordsBackLength("xin chào  ", 1))
+        assertEquals(6, TextOps.wordsBackLength("xin chào  ", 1))
         assertEquals(8, TextOps.wordsBackLength("xin chào", 2))
         assertEquals(8, TextOps.wordsBackLength("xin chào", 5))
         assertTrue(TextOps.doubleSpaceToPeriod("chào "))

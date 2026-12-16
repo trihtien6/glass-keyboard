@@ -51,7 +51,9 @@ half4 main(float2 p) {
         if (r < 1.0) {
             float k = pow(r, 1.6);
             off -= (d / uLens.z) * k * uLensAmt * uLensOn;
-            rim += smoothstep(0.82, 1.0, r) * 0.35 * uLensOn;
+            // viền sáng theo hướng ánh sáng (trên-trái sáng hơn, dưới-phải tối hơn) như kính thật
+            float lit = 0.6 + 0.4 * clamp(-(d.x + d.y) / (uLens.z * 1.4142), -1.0, 1.0);
+            rim += smoothstep(0.82, 1.0, r) * 0.35 * lit * uLensOn;
         }
     }
     half4 c;

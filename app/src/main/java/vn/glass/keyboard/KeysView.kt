@@ -1003,6 +1003,14 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         }
         c.drawText(label, r.centerX(), r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
         textPaint.clearShadowLayer()
+        // số nhỏ góc phải trên hàng q…p (giữ phím để gõ số), như Gboard
+        if (layer == Layer.ABC && r.width() > dp(24f)) TextOps.TOP_ROW_DIGITS[k.code]?.let { d ->
+            val ts = textPaint.textSize
+            textPaint.textSize = min(dp(10f), r.height() * .26f)
+            textPaint.alpha = (alpha * .55f).toInt()
+            c.drawText(d, r.right - dp(6f), r.top + dp(3f) - textPaint.ascent(), textPaint)
+            textPaint.textSize = ts; textPaint.alpha = alpha
+        }
         c.restore()
         return anim
     }
