@@ -84,8 +84,8 @@ class KeysView(context: Context, private val host: Host) : View(context) {
     private fun applyMetrics(c: Boolean) {
         compact = c
         if (c) {
-            padTop = dp(5f); padBottom = dp(5f); barH = dp(30f); barGap = dp(4f)
-            rowH = dp(34f); rowGap = dp(5f); bodyH = rowH * 4 + rowGap * 3 + dp(4f)
+            padTop = dp(4f); padBottom = dp(4f); barH = dp(28f); barGap = dp(4f)
+            rowH = dp(32f); rowGap = dp(4f); bodyH = rowH * 4 + rowGap * 3 + dp(4f)
             maxKey = dp(72f); keyRadius = dp(11f)
             tbH = dp(32f); trayH = bodyH - tbH - dp(6f)
         } else {
@@ -98,7 +98,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
 
     private fun wantCompact(): Boolean {
         val cfg = resources.configuration
-        return cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE || cfg.screenHeightDp in 1..479
+        return cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     }
     var bottomInset = 0
         set(v) { field = v; requestLayout() }

@@ -122,8 +122,8 @@ class KeyboardSmokeTest {
         draw(panel)
         val keys = panel.keys
         assertTrue(keys.compact)
-        // chiếm không quá 2/3 chiều cao màn hình
-        assertTrue("cao ${panel.measuredHeight / dp}dp", panel.measuredHeight / dp <= 320 * 2 / 3f + 1)
+        // phần phím nhìn thấy chiếm không quá ~60% chiều cao màn hình (dải 24dp phía trên trong suốt)
+        assertTrue("cao ${keys.measuredHeight / dp}dp", keys.measuredHeight / dp <= 320 * .6f)
         // hàng q..p trải rộng: phím chữ to hơn 42dp (giới hạn của màn hình dọc)
         val q = keys.keyRects()[0]
         assertTrue("phím q rộng ${q.width() / dp}dp", q.width() / dp > 50f)
