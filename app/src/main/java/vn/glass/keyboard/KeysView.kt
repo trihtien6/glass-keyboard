@@ -69,11 +69,37 @@ class KeysView(context: Context, private val host: Host) : View(context) {
     private fun dp(v: Float) = v * d
 
     // ---- số đo (dp) theo demo ----
-    val padTop = dp(10f); private val padSide = dp(6f); private val padBottom = dp(12f)
-    private val barH = dp(36f); private val barGap = dp(6f)
-    private val bodyH = dp(216f); private val rowH = dp(46f); private val rowGap = dp(9f)
-    private val keyGap = dp(6f); private val maxKey = dp(42f); val keyRadius = dp(14f)
-    private val trayH = dp(168f); private val tbH = dp(42f)
+    // Màn hình ngang (hoặc thấp) dùng bộ số đo gọn: phím thấp hơn, rộng hơn, khay nhiều cột hơn,
+    // để bàn phím chỉ chiếm khoảng nửa chiều cao thay vì gần hết màn hình.
+    var padTop = dp(10f); private set
+    private val padSide = dp(6f)
+    private var padBottom = dp(12f)
+    private var barH = dp(36f); private var barGap = dp(6f)
+    private var bodyH = dp(216f); private var rowH = dp(46f); private var rowGap = dp(9f)
+    private val keyGap = dp(6f); private var maxKey = dp(42f); var keyRadius = dp(14f); private set
+    private var trayH = dp(168f); private var tbH = dp(42f)
+    /** true khi đang dùng bố cục gọn cho màn hình ngang. */
+    var compact = false; private set
+
+    private fun applyMetrics(c: Boolean) {
+        compact = c
+        if (c) {
+            padTop = dp(5f); padBottom = dp(5f); barH = dp(30f); barGap = dp(4f)
+            rowH = dp(34f); rowGap = dp(5f); bodyH = rowH * 4 + rowGap * 3 + dp(4f)
+            maxKey = dp(72f); keyRadius = dp(11f)
+            tbH = dp(32f); trayH = bodyH - tbH - dp(6f)
+        } else {
+            padTop = dp(10f); padBottom = dp(12f); barH = dp(36f); barGap = dp(6f)
+            rowH = dp(46f); rowGap = dp(9f); bodyH = dp(216f)
+            maxKey = dp(42f); keyRadius = dp(14f)
+            tbH = dp(42f); trayH = dp(168f)
+        }
+    }
+
+    private fun wantCompact(): Boolean {
+        val cfg = resources.configuration
+        return cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE || cfg.screenHeightDp in 1..479
+    }
     var bottomInset = 0
         set(v) { field = v; requestLayout() }
 
@@ -220,6 +246,11 @@ class KeysView(context: Context, private val host: Host) : View(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
+        val c = wantCompact()
+        if (c != compact) {
+            applyMetrics(c)
+            if (width > 0) { layoutBar(); layoutKeys() }
+        }
         val h = padTop + barH + barGap + bodyH + padBottom + bottomInset
         setMeasuredDimension(w, h.toInt())
     }
@@ -282,21 +313,24 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         val pad = dp(4f)
         val inner = RectF(trayRect.left + pad, trayRect.top + pad, trayRect.right - pad, trayRect.bottom - pad)
         if (panel == Panel.CLIP) {
-            val cols = 2; val g = dp(8f); val ch = dp(64f)
+            val cols = if (compact) (inner.width() / dp(220f)).toInt().coerceIn(2, 4) else 2
+            val g = dp(8f); val ch = if (compact) dp(56f) else dp(64f)
             val cw = (inner.width() - g) / cols
             for (i in clipThumbs.indices) {
                 val cx = inner.left + (i % cols) * (cw + g); val cy = inner.top + (i / cols) * (ch + g)
                 trayCells += RectF(cx, cy, cx + cw, cy + ch)
             }
         } else if (panel == Panel.STICKER) {
-            val cols = 4; val gx = dp(10f); val gy = dp(4f); val ch = dp(78f)
+            val cols = if (compact) (inner.width() / dp(84f)).toInt().coerceIn(4, 10) else 4
+            val gx = dp(10f); val gy = dp(4f); val ch = if (compact) dp(70f) else dp(78f)
             val cw = (inner.width() - gx * (cols - 1)) / cols
             for (i in stickerThumbs.indices) {
                 val cx = inner.left + (i % cols) * (cw + gx); val cy = inner.top + (i / cols) * (ch + gy)
                 trayCells += RectF(cx, cy, cx + cw, cy + ch)
             }
         } else {
-            val cols = 8; val g = dp(8f)
+            val cols = if (compact) (inner.width() / dp(46f)).toInt().coerceIn(8, 16) else 8
+            val g = dp(8f)
             val cw = (inner.width() - g * (cols - 1)) / cols
             for (i in Stickers.EMOJI.indices) {
                 val cx = inner.left + (i % cols) * (cw + g); val cy = inner.top + (i / cols) * (cw + g)

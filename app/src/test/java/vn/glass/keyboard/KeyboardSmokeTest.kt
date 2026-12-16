@@ -47,7 +47,9 @@ class KeyboardSmokeTest {
     private fun assertKeyboardHeight(v: View) {
         val dp = v.resources.displayMetrics.density
         val hDp = v.measuredHeight / dp
-        assertTrue("bàn phím cao ${hDp}dp", hDp in 250f..380f)
+        val land = v.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        if (land) assertTrue("bàn phím ngang cao ${hDp}dp", hDp in 180f..240f)
+        else assertTrue("bàn phím cao ${hDp}dp", hDp in 250f..380f)
         if (v is KeyboardPanel) {
             assertEquals(v.keys.measuredHeight, v.wallpaper.height)
             assertEquals(v.keys.measuredHeight, v.sheet.height)
@@ -107,6 +109,33 @@ class KeyboardSmokeTest {
         keys.stickerSuggestions = List(3) { KeysView.Thumb(img, null, "GIF") }; draw(panel)
         keys.suggestions = emptyList(); keys.stickerSuggestions = emptyList(); draw(panel)
         panel.slideIn()
+    }
+
+    /** Màn hình ngang (như iQOO Neo 10 xoay ngang ~711×320dp): bàn phím gọn, phím rộng ra hai bên. */
+    @Test @Config(qualifiers = "w711dp-h320dp-land")
+    fun landscapeIsCompact() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val panel = KeyboardPanel(ctx, actions)
+        panel.applySettings(Prefs(ctx))
+        val dp = ctx.resources.displayMetrics.density
+        layout(panel, w = (711 * dp).toInt(), screenH = (320 * dp).toInt())
+        draw(panel)
+        val keys = panel.keys
+        assertTrue(keys.compact)
+        // chiếm không quá 2/3 chiều cao màn hình
+        assertTrue("cao ${panel.measuredHeight / dp}dp", panel.measuredHeight / dp <= 320 * 2 / 3f + 1)
+        // hàng q..p trải rộng: phím chữ to hơn 42dp (giới hạn của màn hình dọc)
+        val q = keys.keyRects()[0]
+        assertTrue("phím q rộng ${q.width() / dp}dp", q.width() / dp > 50f)
+        val p = keys.keyRects()[9]
+        assertTrue("hàng phím chưa trải rộng", (p.right - q.left) / dp > 600f)
+        tap(keys, q.centerX(), q.centerY())
+        assertEquals("q", typed.last())
+        for (pn in listOf(KeysView.Panel.STICKER, KeysView.Panel.EMOJI, KeysView.Panel.CLIP)) {
+            keys.setPanel(pn); layout(panel, w = (711 * dp).toInt(), screenH = (320 * dp).toInt()); draw(panel)
+        }
+        keys.stickerThumbs = List(30) { KeysView.Thumb(Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888), null) }
+        keys.setPanel(KeysView.Panel.STICKER); draw(panel)
     }
 
     @Test fun allThemesDraw() {
