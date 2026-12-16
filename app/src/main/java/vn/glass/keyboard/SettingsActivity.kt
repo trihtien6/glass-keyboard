@@ -41,6 +41,7 @@ class SettingsActivity : Activity() {
     private lateinit var themeRow: LinearLayout
     private lateinit var stickerInfo: TextView
     private var stickerCard: LinearLayout? = null
+    private var packList: LinearLayout? = null
     private var scrollView: ScrollView? = null
     private val d by lazy { resources.displayMetrics.density }
     private fun dp(v: Int) = (v * d).toInt()
@@ -133,10 +134,15 @@ class SettingsActivity : Activity() {
         })
         sRow.addView(pill("Nhập file ZIP…", false) { pickZip() })
         stickers.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(sRow) })
+        stickers.addView(text("Các bộ sticker (mỗi file ZIP là một bộ, hiện thành một tab trong khay):", 14, alpha = .7f))
+        packList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        stickers.addView(packList)
+        stickers.addView(switch("Gợi ý sticker khi gõ (vd. gõ \"cảm ơn\", \"haha\", \"đói\")", prefs.stickerSuggest) { prefs.stickerSuggest = it })
+        stickers.addView(text("Từ khoá lấy từ tên ảnh và file .json trong ZIP (nếu có). Ví dụ ảnh tên cry.png sẽ hiện khi gõ \"khóc\" hoặc \"huhu\".", 13, alpha = .6f))
         stickers.addView(pill("Xoá tất cả sticker của tôi", false) {
             AlertDialog.Builder(this)
                 .setTitle("Xoá tất cả sticker của tôi?")
-                .setMessage("Các sticker bạn đã thêm sẽ bị xoá khỏi bàn phím. 8 sticker có sẵn vẫn còn.")
+                .setMessage("Các sticker bạn đã thêm sẽ bị xoá khỏi bàn phím. ${Stickers.ALL.size} sticker có sẵn vẫn còn.")
                 .setNegativeButton("Huỷ", null)
                 .setPositiveButton("Xoá") { _, _ -> StickerStore.deleteAllMine(this); refresh() }
                 .show()
@@ -192,7 +198,8 @@ class SettingsActivity : Activity() {
         methodRow.addView(pill("VNI", prefs.vni) { prefs.vni = true; refresh() })
         themeRow.removeAllViews()
         KeyboardTheme.ALL.forEachIndexed { i, t -> themeRow.addView(themePill(t, prefs.theme == i) { prefs.theme = i; refresh() }) }
-        stickerInfo.text = "Đang có ${StickerStore.mine(this).size} sticker của bạn + ${Stickers.ALL.size} sticker GIF có sẵn."
+        stickerInfo.text = "Đang có ${StickerStore.mine(this).size} sticker của bạn + ${Stickers.ALL.size} sticker GIF có sẵn (Bao, Mướp, Mặt tròn)."
+        refreshPacks()
         wallRow.removeAllViews()
         wallRow.addView(pill("Gradient động", !prefs.customWallpaper) { prefs.customWallpaper = false; refresh() })
         wallRow.addView(pill(if (prefs.customWallpaper) "Đổi ảnh…" else "Chọn ảnh…", prefs.customWallpaper) {
@@ -313,6 +320,33 @@ class SettingsActivity : Activity() {
         val card = stickerCard ?: return
         scrollView?.post { scrollView?.smoothScrollTo(0, card.top - dp(12)) }
         card.postDelayed({ pickZip() }, 350)
+    }
+
+    /** Danh sách bộ sticker của tôi: tên · số lượng, nút Đổi tên / Xoá. */
+    private fun refreshPacks() {
+        val list = packList ?: return
+        list.removeAllViews()
+        val packs = StickerLibrary.minePacks(this)
+        if (packs.isEmpty()) { list.addView(text("Chưa có bộ nào.", 13, alpha = .5f)); return }
+        for ((name, n) in packs) {
+            list.addView(text("$name · $n sticker", 15, bold = true))
+            val r = row()
+            r.addView(pill("Đổi tên", false) {
+                val input = EditText(this).apply { setText(name); setSelection(name.length); isSingleLine = true }
+                AlertDialog.Builder(this).setTitle("Đổi tên bộ").setView(input)
+                    .setNegativeButton("Huỷ", null)
+                    .setPositiveButton("Lưu") { _, _ -> StickerLibrary.renamePack(this, name, input.text.toString()); refresh() }
+                    .show()
+            })
+            r.addView(pill("Xoá bộ", false) {
+                AlertDialog.Builder(this).setTitle("Xoá bộ \"$name\"?")
+                    .setMessage("$n sticker trong bộ này sẽ bị xoá khỏi bàn phím.")
+                    .setNegativeButton("Huỷ", null)
+                    .setPositiveButton("Xoá") { _, _ -> StickerLibrary.deletePack(this, name); refresh() }
+                    .show()
+            })
+            list.addView(r)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

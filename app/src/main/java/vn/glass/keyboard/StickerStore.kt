@@ -12,7 +12,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 
 /**
- * Kho sticker: 8 sticker tự vẽ (gửi dạng GIF động) + "Sticker của tôi" — ảnh PNG/WebP/GIF/JPG
+ * Kho sticker: sticker tự vẽ (gửi dạng GIF động) + "Sticker của tôi" — ảnh PNG/WebP/GIF/JPG
  * bạn thêm từ máy hoặc lưu từ bộ nhớ tạm. Tất cả nằm trong bộ nhớ riêng của app.
  */
 object StickerStore {
@@ -89,46 +89,73 @@ object StickerStore {
         return f
     }
 
-    private fun copyLimited(input: java.io.InputStream, out: java.io.OutputStream) {
+    private fun copyLimited(input: java.io.InputStream, out: java.io.OutputStream, limit: Long = MAX_BYTES) {
         val buf = ByteArray(64 * 1024)
         var total = 0L
         while (true) {
             val n = input.read(buf)
             if (n < 0) break
             total += n
-            if (total > MAX_BYTES) throw IllegalStateException("ảnh quá lớn")
+            if (total > limit) throw IllegalStateException("ảnh quá lớn")
             out.write(buf, 0, n)
         }
     }
 
     /**
-     * Nhập mọi ảnh PNG/GIF/WebP/JPG trong một file ZIP (ví dụ bộ sticker bạn tải về).
+     * Nhập mọi ảnh PNG/GIF/WebP/JPG trong một file ZIP (ví dụ bộ sticker bạn tải về) thành một bộ riêng,
+     * đặt tên theo tên file ZIP. Từ khoá lấy từ tên ảnh và từ file JSON trong ZIP (nếu có).
      * Tên file trong máy do app tự đặt (không dùng đường dẫn trong zip), giới hạn số lượng và dung lượng.
      */
     fun importZip(ctx: Context, uri: Uri, maxFiles: Int = 1000): Int {
-        var count = 0
         val stamp = System.currentTimeMillis()
+        val saved = ArrayList<File>()
+        val origName = HashMap<String, String>()          // tên trong máy → tên ảnh gốc (chữ thường)
+        val jsonTags = HashMap<String, List<String>>()
         ctx.contentResolver.openInputStream(uri)?.use { raw ->
             java.util.zip.ZipInputStream(raw.buffered()).use { zip ->
-                while (count < maxFiles) {
+                while (saved.size < maxFiles) {
                     val e = zip.nextEntry ?: break
                     if (e.isDirectory) continue
-                    val ext = e.name.substringAfterLast('.', "").lowercase()
+                    val leaf = e.name.substringAfterLast('/')
+                    if (leaf.startsWith(".") || e.name.contains("__MACOSX")) continue
+                    val ext = leaf.substringAfterLast('.', "").lowercase()
+                    if (ext == "json") {
+                        val bytes = runCatching { java.io.ByteArrayOutputStream().also { copyLimited(zip, it, 2L * 1024 * 1024) }.toByteArray() }.getOrNull()
+                        if (bytes != null) jsonTags += StickerLibrary.parseTagJson(String(bytes, Charsets.UTF_8))
+                        continue
+                    }
                     if (ext !in setOf("png", "gif", "webp", "jpg", "jpeg")) continue
-                    val base = e.name.substringAfterLast('/').substringBeforeLast('.').filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(40)
-                    val out = File(userDir(ctx), "z_${stamp}_${"%04d".format(count)}_$base.$ext")
+                    val base = leaf.substringBeforeLast('.').filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(40)
+                    val out = File(userDir(ctx), "z_${stamp}_${"%04d".format(saved.size)}_$base.$ext")
                     val ok = runCatching { FileOutputStream(out).use { o -> copyLimited(zip, o) }; true }.getOrDefault(false)
                     if (ok && validate(out) != null) {
-                        out.setLastModified(stamp - count)   // giữ thứ tự trong zip
-                        count++
+                        out.setLastModified(stamp - saved.size)   // giữ thứ tự trong zip
+                        saved += out
+                        origName[out.name] = leaf.lowercase()
                     } else out.delete()
                 }
             }
         }
-        return count
+        val tags = saved.associate { f -> f.name to (jsonTags[origName[f.name]] ?: emptyList()) }
+        StickerLibrary.register(ctx, saved, packName(ctx, uri), tags)
+        return saved.size
     }
 
-    fun deleteAllMine(ctx: Context) { userDir(ctx).listFiles()?.forEach { it.delete() } }
+    /** Tên bộ = tên file ZIP bỏ đuôi, "-" "_" thành khoảng trắng. */
+    fun packName(ctx: Context, uri: Uri): String {
+        val name = runCatching {
+            ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: ""
+        return name.substringBeforeLast('.').replace(Regex("[_\\-]+"), " ").trim().take(30)
+            .ifEmpty { StickerLibrary.MINE }
+    }
+
+    fun deleteAllMine(ctx: Context) {
+        userDir(ctx).listFiles()?.forEach { it.delete() }
+        StickerLibrary.clearAll(ctx)
+    }
 
     // ---------------- GIF động cho sticker tự vẽ ----------------
 

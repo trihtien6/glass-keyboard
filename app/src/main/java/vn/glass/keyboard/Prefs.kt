@@ -47,6 +47,10 @@ class Prefs(context: Context) {
     var clipHistory: Boolean
         get() = sp.getBoolean(K_CLIP, true)
         set(v) = sp.edit().putBoolean(K_CLIP, v).apply()
+    /** Gợi ý sticker trên thanh gợi ý khi chữ đang gõ khớp từ khoá. */
+    var stickerSuggest: Boolean
+        get() = sp.getBoolean("sticker_suggest", true)
+        set(v) = sp.edit().putBoolean("sticker_suggest", v).apply()
     var wallpaperStamp: Long
         get() = sp.getLong(K_WALL_STAMP, 0)
         set(v) = sp.edit().putLong(K_WALL_STAMP, v).apply()

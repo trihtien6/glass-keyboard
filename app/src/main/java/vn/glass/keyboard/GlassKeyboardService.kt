@@ -151,7 +151,7 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         if (raw.isNotEmpty() && (candidatesStart < 0 || newSelStart != newSelEnd || newSelEnd != candidatesEnd)) {
             raw.clear()
             currentInputConnection?.finishComposingText()
-            panel?.keys?.suggestions = emptyList()
+            clearSuggestions()
         }
         if (raw.isEmpty()) updateAutoShift()
     }
@@ -172,6 +172,45 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         val ic = currentInputConnection ?: return
         ic.setComposingText(word(), 1)
         panel?.keys?.suggestions = words.suggest(word())
+        updateStickerSuggestions()
+    }
+
+    private fun clearSuggestions() {
+        panel?.keys?.suggestions = emptyList()
+        stickerSuggest = emptyList()
+        panel?.keys?.stickerSuggestions = emptyList()
+    }
+
+    private var stickerSuggest: List<StickerStore.Item> = emptyList()
+
+    /** Tìm sticker khớp 1–2 từ cuối trước con trỏ (gồm cả từ đang ghép). */
+    private fun updateStickerSuggestions() {
+        val keys = panel?.keys ?: return
+        if (!prefs.stickerSuggest || !allowLearning) {
+            if (stickerSuggest.isNotEmpty()) { stickerSuggest = emptyList(); keys.stickerSuggestions = emptyList() }
+            return
+        }
+        val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString() ?: ""
+        val toks = before.split(Regex("\\s+")).map { it.trim { ch -> !ch.isLetterOrDigit() } }.filter { it.isNotEmpty() }
+        val found = if (toks.isEmpty()) emptyList()
+        else StickerLibrary.search(this, toks.getOrElse(toks.size - 2) { "" }, toks.last(), 3)
+        if (found == stickerSuggest) return
+        stickerSuggest = found
+        keys.stickerSuggestions = found.map { thumbOf(it) }
+    }
+
+    private fun thumbOf(item: StickerStore.Item): KeysView.Thumb = when (item) {
+        is StickerStore.Item.Builtin -> KeysView.Thumb(Stickers.bitmap(item.index), null, "GIF")
+        is StickerStore.Item.Mine -> KeysView.Thumb(null, null,
+            if (item.file.extension.equals("gif", true)) "GIF" else null) { StickerStore.thumb(item.file, 160) }
+    }
+
+    override fun onStickerSuggestion(index: Int, from: android.graphics.RectF) {
+        val item = stickerSuggest.getOrNull(index) ?: return
+        // bỏ từ vừa gõ (đã có sticker thay lời) — chỉ khi từ đó còn đang ghép
+        if (raw.isNotEmpty()) { raw.clear(); currentInputConnection?.setComposingText("", 1); currentInputConnection?.finishComposingText() }
+        clearSuggestions()
+        sendSticker(item)
     }
 
     /** Chốt từ đang ghép (kèm ký tự theo sau nếu có). */
@@ -181,7 +220,8 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         raw.clear()
         if (w.isNotEmpty() || suffix.isNotEmpty()) ic.commitText(w + suffix, 1)
         if (w.isNotEmpty() && allowLearning && vietnamese) words.learn(w)
-        panel?.keys?.suggestions = emptyList()
+        clearSuggestions()
+        if (w.isNotEmpty()) updateStickerSuggestions()   // vẫn gợi ý sticker sau khi bấm cách, vd. "cảm ơn "
     }
 
     override fun onKey(code: String) {
@@ -190,7 +230,7 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
             "DEL" -> {
                 if (raw.isNotEmpty()) {
                     raw.deleteCharAt(raw.length - 1)
-                    if (raw.isEmpty()) { ic.setComposingText("", 1); ic.finishComposingText(); panel?.keys?.suggestions = emptyList() }
+                    if (raw.isEmpty()) { ic.setComposingText("", 1); ic.finishComposingText(); clearSuggestions() }
                     else showComposing()
                 } else {
                     val sel = ic.getSelectedText(0)
@@ -248,7 +288,7 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         raw.clear()
         ic.commitText("$word ", 1)
         if (allowLearning) words.learn(word)
-        panel?.keys?.suggestions = emptyList()
+        clearSuggestions()
     }
 
     override fun onEmoji(emoji: String) {
@@ -261,25 +301,51 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         vietnamese = !vietnamese
         prefs.vietnamese = vietnamese
         panel?.keys?.vietnamese = vietnamese
-        panel?.keys?.suggestions = emptyList()
+        clearSuggestions()
     }
 
     // ---------------- sticker, ảnh, bộ nhớ tạm ----------------
 
     private var stickerItems: List<StickerStore.Item> = emptyList()
+    private var stickerPacks: List<StickerLibrary.Pack> = emptyList()
+    private var lastPackName: String? = null
+
+    private fun loadStickerTab(i: Int) {
+        val p = panel ?: return
+        val pack = stickerPacks.getOrNull(i) ?: return
+        lastPackName = pack.name
+        stickerItems = pack.items
+        p.keys.stickerTab = i
+        p.keys.stickerThumbs = stickerItems.map { thumbOf(it) } +
+            KeysView.Thumb(null, "＋ Thêm sticker / ZIP")   // ô cuối: mở app để nhập sticker
+    }
+
+    override fun onStickerTab(index: Int) = loadStickerTab(index)
+
+    private fun sendSticker(item: StickerStore.Item) {
+        commitWord()
+        clearSuggestions()
+        when (item) {
+            is StickerStore.Item.Builtin -> {
+                val label = "Sticker ${Stickers.ALL[item.index].label}"
+                if (accepts("image/gif")) sendImage(StickerStore.builtinGif(this, item.index), "image/gif", label)
+                else sendImage(Stickers.pngFile(this, item.index), "image/png", label)
+            }
+            is StickerStore.Item.Mine -> sendImage(item.file, StickerStore.mimeOf(item.file), "Sticker")
+        }
+        StickerLibrary.recordUse(this, item)
+    }
 
     override fun onPanelOpened(panel: KeysView.Panel) {
         val p = this.panel ?: return
         when (panel) {
             KeysView.Panel.STICKER -> {
-                stickerItems = StickerStore.items(this)
-                p.keys.stickerThumbs = stickerItems.map { item ->
-                    when (item) {
-                        is StickerStore.Item.Builtin -> KeysView.Thumb(Stickers.bitmap(item.index), null, "GIF")
-                        is StickerStore.Item.Mine -> KeysView.Thumb(null, null,
-                            if (item.file.extension.equals("gif", true)) "GIF" else null) { StickerStore.thumb(item.file, 160) }
-                    }
-                } + KeysView.Thumb(null, "＋ Thêm sticker / ZIP")   // ô cuối: mở app để nhập sticker
+                stickerPacks = StickerLibrary.packs(this)
+                // mở lại đúng bộ lần trước (nếu còn), không thì bộ đầu tiên (Gần đây nếu có)
+                val tab = stickerPacks.indexOfFirst { it.name == lastPackName }.coerceAtLeast(0)
+                p.keys.stickerTab = tab
+                p.keys.stickerTabs = stickerPacks.map { it.name }
+                loadStickerTab(tab)
                 // chuẩn bị sẵn GIF của sticker tự vẽ (mã hoá mất chút thời gian)
                 worker.execute { Stickers.ALL.indices.forEach { runCatching { StickerStore.builtinGif(this, it) } } }
             }
@@ -293,15 +359,7 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
 
     override fun onSticker(index: Int) {
         if (index == stickerItems.size) { openStickerImport(); return }
-        commitWord()
-        when (val item = stickerItems.getOrNull(index) ?: return) {
-            is StickerStore.Item.Builtin -> {
-                val label = "Sticker ${Stickers.ALL[item.index].label}"
-                if (accepts("image/gif")) sendImage(StickerStore.builtinGif(this, item.index), "image/gif", label)
-                else sendImage(Stickers.pngFile(this, item.index), "image/png", label)
-            }
-            is StickerStore.Item.Mine -> sendImage(item.file, StickerStore.mimeOf(item.file), "Sticker")
-        }
+        sendSticker(stickerItems.getOrNull(index) ?: return)
     }
 
     override fun onClip(index: Int) {
@@ -317,6 +375,7 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
                 val e = clips.entries.getOrNull(index) ?: return
                 if (e.file != null) {
                     val f = StickerStore.importFile(this, e.file)
+                    if (f != null) StickerLibrary.register(this, listOf(f), StickerLibrary.MINE)
                     toast(if (f != null) "Đã lưu ảnh vào Sticker của tôi" else "Không lưu được ảnh này")
                 } else {
                     clips.remove(index)

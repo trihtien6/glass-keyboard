@@ -29,6 +29,8 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
         fun onKey(code: String)
         fun onSuggestion(word: String)
         fun onSticker(index: Int)
+        fun onStickerTab(index: Int)
+        fun onStickerSuggestion(index: Int, from: RectF)
         fun onEmoji(emoji: String)
         fun onClip(index: Int)
         fun onTrayLongPress(panel: KeysView.Panel, index: Int)
@@ -183,6 +185,8 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
     override fun onPanelOpened(panel: KeysView.Panel) = actions.onPanelOpened(panel)
     override fun onToggleLanguage() = actions.onToggleLanguage()
     override fun onSticker(index: Int, from: RectF) = actions.onSticker(index)
+    override fun onStickerTab(index: Int) = actions.onStickerTab(index)
+    override fun onStickerSuggestion(index: Int, from: RectF) = actions.onStickerSuggestion(index, from)
 
     override fun onKeyPressed(key: RectF, label: String?, isChar: Boolean) {
         val oy = sheet.top + sheet.translationY

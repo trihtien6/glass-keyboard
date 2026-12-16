@@ -26,6 +26,8 @@ class KeyboardSmokeTest {
         override fun onKey(code: String) { typed += code }
         override fun onSuggestion(word: String) {}
         override fun onSticker(index: Int) {}
+        override fun onStickerTab(index: Int) { typed += "tab$index" }
+        override fun onStickerSuggestion(index: Int, from: android.graphics.RectF) { typed += "ssug$index" }
         override fun onEmoji(emoji: String) {}
         override fun onClip(index: Int) {}
         override fun onTrayLongPress(panel: KeysView.Panel, index: Int) {}
@@ -91,10 +93,19 @@ class KeyboardSmokeTest {
         )
         keys.stickerThumbs = List(40) { i -> KeysView.Thumb(null, null, if (i % 3 == 0) "GIF" else null) { img } }
         draw(panel)
-        keys.setPanel(KeysView.Panel.STICKER); layout(panel); draw(panel)
+        keys.setPanel(KeysView.Panel.STICKER)
+        keys.stickerTabs = listOf("Gần đây", "Một bộ sticker có tên rất rất dài từ file ZIP", "Bao", "Mướp", "Mặt tròn")
+        layout(panel); draw(panel)
+        // vuốt hàng tab sang trái rồi chạm tab "Bao" không được crash; chạm tab thứ 2 thì báo về
+        val dp = keys.resources.displayMetrics.density
+        val tabY = keys.padTop + 36 * dp + 6 * dp + 15 * dp
+        tap(keys, 160 * dp, tabY)
+        assertTrue("chạm tab không báo về: $typed", typed.any { it.startsWith("tab") })
         keys.showKeys(KeysView.Layer.NUM); layout(panel); draw(panel)
         keys.showKeys(KeysView.Layer.SYM); layout(panel); draw(panel)
         keys.suggestions = listOf("chào", "chưa", "cho"); draw(panel)
+        keys.stickerSuggestions = List(3) { KeysView.Thumb(img, null, "GIF") }; draw(panel)
+        keys.suggestions = emptyList(); keys.stickerSuggestions = emptyList(); draw(panel)
         panel.slideIn()
     }
 
