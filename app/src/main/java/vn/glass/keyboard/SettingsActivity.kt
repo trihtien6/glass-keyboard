@@ -217,8 +217,10 @@ class SettingsActivity : Activity() {
             else -> "Cần quyền Ảnh để thấy ảnh chụp mới (Android không tự đưa ảnh chụp màn hình vào bộ nhớ tạm). Tắt rồi bật lại công tắc để cấp quyền."
         }
         wallRow.removeAllViews()
-        wallRow.addView(pill("Gradient động", !prefs.customWallpaper) { prefs.customWallpaper = false; refresh() })
-        wallRow.addView(pill(if (prefs.customWallpaper) "Đổi ảnh…" else "Chọn ảnh…", prefs.customWallpaper) {
+        val clear = prefs.transparentBg
+        wallRow.addView(pill("Trong suốt", clear) { prefs.transparentBg = true; refresh() })
+        wallRow.addView(pill("Gradient động", !clear && !prefs.customWallpaper) { prefs.transparentBg = false; prefs.customWallpaper = false; refresh() })
+        wallRow.addView(pill(if (prefs.customWallpaper) "Đổi ảnh…" else "Chọn ảnh…", !clear && prefs.customWallpaper) {
             @Suppress("DEPRECATION")
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
@@ -255,7 +257,7 @@ class SettingsActivity : Activity() {
                 BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
             } ?: throw IllegalStateException("decode")
             FileOutputStream(File(filesDir, "wallpaper.jpg")).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-            prefs.customWallpaper = true
+            prefs.customWallpaper = true; prefs.transparentBg = false
             prefs.wallpaperStamp = System.currentTimeMillis()
             toast("Đã đặt hình nền bàn phím")
         } catch (e: Exception) {

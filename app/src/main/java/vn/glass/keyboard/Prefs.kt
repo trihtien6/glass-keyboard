@@ -40,6 +40,10 @@ class Prefs(context: Context) {
     var customWallpaper: Boolean
         get() = sp.getBoolean(K_WALL, false)
         set(v) = sp.edit().putBoolean(K_WALL, v).apply()
+    /** Nền trong suốt: không vẽ nền riêng, thấy app phía sau; phím dạng kính tối. */
+    var transparentBg: Boolean
+        get() = sp.getBoolean("transparent_bg", false)
+        set(v) = sp.edit().putBoolean("transparent_bg", v).apply()
     var theme: Int
         get() = sp.getInt(K_THEME, 0)
         set(v) = sp.edit().putInt(K_THEME, v).apply()

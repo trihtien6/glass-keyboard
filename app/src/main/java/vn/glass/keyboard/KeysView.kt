@@ -118,9 +118,13 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         set(v) { field = v; rebuildShaders(); invalidate() }
     var fullMotion = true
     /** Theme sáng: chữ tối, không đổ bóng chữ. */
+    /** Nền trong suốt: phím kính tối, thanh gợi ý có nền để đọc được trên mọi app. */
+    var clear = false
+        set(v) { field = v; if (width > 0) rebuildShaders(); invalidate() }
     var light = false
         set(v) { field = v; invalidate() }
-    private val ink get() = if (light) 0xFF1E1A33.toInt() else Color.WHITE
+    private val ink get() = if (light && !clear) 0xFF1E1A33.toInt() else Color.WHITE
+    private fun black(a: Float) = Color.argb((a.coerceIn(0f, 1f) * 255).toInt(), 12, 10, 22)
     var stickerThumbs: List<Thumb> = emptyList()
         set(v) { field = v; if (panel == Panel.STICKER && width > 0) layoutTray(); invalidate() }
     /** Tên các bộ sticker (tab trên khay) và tab đang chọn. */
@@ -406,8 +410,16 @@ class KeysView(context: Context, private val host: Host) : View(context) {
 
     private fun rebuildShaders() {
         for (k in keys) {
-            val a = if (k.fn) .06f else keyAlpha
             val r = k.rect
+            if (clear) {
+                // kính tối: trên sáng hơn một chút, dưới đậm hơn; viền sáng chéo mảnh
+                val a = if (k.fn) .42f else .30f
+                k.fill = LinearGradient(r.left, r.top, r.left, r.bottom,
+                    intArrayOf(black(a - .08f), black(a), black(a + .08f)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+                k.edge = LinearGradient(r.left, r.top, r.right, r.bottom, white(.45f), white(.06f), Shader.TileMode.CLAMP)
+                continue
+            }
+            val a = if (k.fn) .06f else keyAlpha
             // linear-gradient(160deg, key+.14, key 45%, key-.04)
             val dx = r.width() * .17f; val dy = r.height()
             k.fill = LinearGradient(
@@ -668,8 +680,8 @@ class KeysView(context: Context, private val host: Host) : View(context) {
                 (b.id == "STK" && panel == Panel.STICKER) || (b.id == "EMO" && panel == Panel.EMOJI) ||
                 (b.id == "CLIP" && panel == Panel.CLIP) ||
                 (b.id == "LANG" && vietnamese)
-            if (!b.plain || b === barDown) {
-                keyPaint.shader = null; keyPaint.color = white(if (pressed) .32f else .10f)
+            if (!b.plain || b === barDown || (clear && b.id == "SUG")) {
+                keyPaint.shader = null; keyPaint.color = if (clear && !pressed) black(.34f) else white(if (pressed) .32f else .10f)
                 c.drawRoundRect(b.rect, dp(18f), dp(18f), keyPaint)
                 strokePaint.shader = null; strokePaint.strokeWidth = dp(1f); strokePaint.color = white(if (pressed) .6f else .2f)
                 c.drawRoundRect(b.rect, dp(18f), dp(18f), strokePaint)
@@ -697,7 +709,9 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         textPaint.textSize = dp(13f)
         for ((i, r) in tabCells.withIndex()) {
             val sel = i == stickerTab
-            keyPaint.shader = null; keyPaint.color = if (sel) white(if (light) .85f else .34f) else white(if (light) .35f else .08f)
+            keyPaint.shader = null
+            keyPaint.color = if (clear) (if (sel) white(.34f) else black(.34f))
+                else if (sel) white(if (light) .85f else .34f) else white(if (light) .35f else .08f)
             keyPaint.alpha = alpha * Color.alpha(keyPaint.color) / 255
             c.drawRoundRect(r, r.height() / 2, r.height() / 2, keyPaint)
             strokePaint.shader = null; strokePaint.strokeWidth = dp(1f); strokePaint.color = white(if (sel) .7f else .2f)
@@ -782,7 +796,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         if (k.code == "DEL" || k.code == "SHIFT") textPaint.textSize = dp(19f)
         textPaint.color = if (dark) 0xFF2A1050.toInt() else ink
         textPaint.alpha = alpha
-        if (!dark && !light) textPaint.setShadowLayer(dp(2f), 0f, dp(1f), Color.argb(64, 0, 0, 0)) else textPaint.clearShadowLayer()
+        if (!dark && (!light || clear)) textPaint.setShadowLayer(dp(2f), 0f, dp(1f), Color.argb(64, 0, 0, 0)) else textPaint.clearShadowLayer()
         c.drawText(k.label, r.centerX(), r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
         textPaint.clearShadowLayer()
         c.restore()
@@ -868,7 +882,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
     }
 
     private fun drawClipCell(c: Canvas, th: Thumb?, r: RectF, a: Int) {
-        keyPaint.shader = null; keyPaint.color = white(if (light) .55f else .14f); keyPaint.alpha = a * Color.alpha(keyPaint.color) / 255
+        keyPaint.shader = null; keyPaint.color = if (clear) black(.34f) else white(if (light) .55f else .14f); keyPaint.alpha = a * Color.alpha(keyPaint.color) / 255
         c.drawRoundRect(r, dp(14f), dp(14f), keyPaint)
         strokePaint.shader = null; strokePaint.strokeWidth = dp(1f); strokePaint.color = white(.25f)
         c.drawRoundRect(r, dp(14f), dp(14f), strokePaint)

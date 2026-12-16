@@ -80,6 +80,9 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
         fullMotion = prefs.fullMotion
         val theme = KeyboardTheme.get(prefs.theme)
         keys.light = theme.light
+        val clear = prefs.transparentBg
+        keys.clear = clear
+        wallpaper.clear = clear
         keys.keyAlpha = mode.key + if (theme.light) .22f else 0f
         wallpaper.theme = theme
         keys.fullMotion = fullMotion
@@ -118,6 +121,7 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
 
     private fun updateWallpaperEffect() {
         val blurPx = mode.blurDp * d
+        if (wallpaper.clear) { wallpaper.setRenderEffect(null); return }   // nền trong suốt: không có gì để làm mờ / khúc xạ
         if (Build.VERSION.SDK_INT >= 33) {
             val r = mapRefractor as? GlassEffect.Refractor
             if (r != null && keys.width > 0) {

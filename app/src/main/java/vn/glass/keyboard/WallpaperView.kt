@@ -37,6 +37,11 @@ class WallpaperView(context: Context) : View(context) {
     /** Khi bật làm mờ app phía sau thì nền vẽ mờ hơn để thấy app bên dưới. */
     var translucent = false
         set(v) { field = v; invalidate() }
+    /** Nền trong suốt: chỉ phủ một lớp tối rất nhẹ để chữ trên thanh gợi ý vẫn đọc được. */
+    var clear = false
+        set(v) { field = v; invalidate() }
+    private val scrimPaint = Paint()
+    private var scrimH = -1
 
     var theme: KeyboardTheme = KeyboardTheme.ALL[0]
         set(v) {
@@ -111,6 +116,15 @@ class WallpaperView(context: Context) : View(context) {
     }
 
     override fun onDraw(c: Canvas) {
+        if (clear) {
+            if (scrimPaint.shader == null || scrimH != height) {
+                scrimH = height
+                scrimPaint.shader = LinearGradient(0f, 0f, 0f, height.toFloat(),
+                    Color.argb(28, 10, 8, 20), Color.argb(64, 10, 8, 20), Shader.TileMode.CLAMP)
+            }
+            c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
+            return
+        }
         val alpha = if (translucent) 110 else 255
         val img = image
         if (img != null) {

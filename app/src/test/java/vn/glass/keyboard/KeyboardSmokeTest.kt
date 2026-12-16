@@ -156,6 +156,28 @@ class KeyboardSmokeTest {
         draw(fx)
     }
 
+    /** Nền trong suốt: không vẽ nền, phím kính tối, vẫn gõ và mở khay được. */
+    @Test fun transparentBackground() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = Prefs(ctx)
+        prefs.transparentBg = true
+        try {
+            val panel = KeyboardPanel(ctx, actions)
+            panel.applySettings(prefs)
+            layout(panel)
+            assertTrue(panel.keys.clear && panel.wallpaper.clear)
+            // nền gần như trong suốt: điểm giữa nền phía trên hàng phím đầu có alpha thấp
+            val b = Bitmap.createBitmap(panel.wallpaper.width, panel.wallpaper.height, Bitmap.Config.ARGB_8888)
+            panel.wallpaper.draw(Canvas(b))
+            assertTrue("nền đục alpha=${android.graphics.Color.alpha(b.getPixel(b.width / 2, 2))}", android.graphics.Color.alpha(b.getPixel(b.width / 2, 2)) < 80)
+            draw(panel)
+            panel.keys.suggestions = listOf("chào", "cho"); draw(panel)
+            panel.keys.setPanel(KeysView.Panel.STICKER); layout(panel); draw(panel)
+            panel.keys.setPanel(KeysView.Panel.CLIP); layout(panel); draw(panel)
+            for (i in KeyboardTheme.ALL.indices) { prefs.theme = i; panel.applySettings(prefs); draw(panel) }
+        } finally { prefs.transparentBg = false; prefs.theme = 0 }
+    }
+
     @Test fun allThemesDraw() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val prefs = Prefs(ctx)
