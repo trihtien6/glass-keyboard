@@ -279,7 +279,7 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
                         is StickerStore.Item.Mine -> KeysView.Thumb(null, null,
                             if (item.file.extension.equals("gif", true)) "GIF" else null) { StickerStore.thumb(item.file, 160) }
                     }
-                }
+                } + KeysView.Thumb(null, "＋ Thêm sticker / ZIP")   // ô cuối: mở app để nhập sticker
                 // chuẩn bị sẵn GIF của sticker tự vẽ (mã hoá mất chút thời gian)
                 worker.execute { Stickers.ALL.indices.forEach { runCatching { StickerStore.builtinGif(this, it) } } }
             }
@@ -292,6 +292,7 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
     }
 
     override fun onSticker(index: Int) {
+        if (index == stickerItems.size) { openStickerImport(); return }
         commitWord()
         when (val item = stickerItems.getOrNull(index) ?: return) {
             is StickerStore.Item.Builtin -> {
@@ -326,6 +327,14 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
             KeysView.Panel.STICKER -> toast("Thêm hoặc xoá sticker trong app Bàn phím kính lỏng")
             else -> {}
         }
+    }
+
+    /** Mở app cài đặt ở mục "Sticker của tôi" và bật sẵn trình chọn file ZIP. */
+    private fun openStickerImport() {
+        requestHideSelf(0)
+        startActivity(Intent(this, SettingsActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(SettingsActivity.EXTRA_IMPORT, "zip"))
     }
 
     private fun accepts(mime: String): Boolean {

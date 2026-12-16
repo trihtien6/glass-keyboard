@@ -40,6 +40,8 @@ class SettingsActivity : Activity() {
     private lateinit var wallRow: LinearLayout
     private lateinit var themeRow: LinearLayout
     private lateinit var stickerInfo: TextView
+    private var stickerCard: LinearLayout? = null
+    private var scrollView: ScrollView? = null
     private val d by lazy { resources.displayMetrics.density }
     private fun dp(v: Int) = (v * d).toInt()
 
@@ -114,6 +116,8 @@ class SettingsActivity : Activity() {
         })
 
         val stickers = card(col, "Sticker của tôi")
+        stickerCard = stickers
+        scrollView = scroll
         stickers.addView(text("Thêm ảnh PNG / GIF / WebP từ máy, hoặc cả bộ sticker trong một file .zip. " +
             "Trong bàn phím: khay Sticker để gửi; khay Bộ nhớ (📋) chứa chữ và ảnh bạn vừa sao chép — chạm để dán thẳng vào chat, " +
             "nhấn giữ ảnh để lưu thành sticker.", 14, alpha = .7f))
@@ -127,13 +131,7 @@ class SettingsActivity : Activity() {
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             }, REQ_STICKERS)
         })
-        sRow.addView(pill("Nhập file ZIP…", false) {
-            @Suppress("DEPRECATION")
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
-            }, REQ_ZIP)
-        })
+        sRow.addView(pill("Nhập file ZIP…", false) { pickZip() })
         stickers.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(sRow) })
         stickers.addView(pill("Xoá tất cả sticker của tôi", false) {
             AlertDialog.Builder(this)
@@ -169,6 +167,7 @@ class SettingsActivity : Activity() {
         about.addView(text("Mã nguồn tự viết (giấy phép MIT). Tham khảo ý tưởng từ HeliBoard (GPL-3.0), QWEA0/Liquid-Glass-Android và Kyant0/AndroidLiquidGlass (Apache-2.0) — không chép mã. Sticker là nhân vật tự vẽ. Không có quyền Internet, không thu thập dữ liệu gõ.", 13, alpha = .65f))
 
         refresh()
+        handleImportIntent(intent)
     }
 
     override fun onResume() { super.onResume(); refresh() }
@@ -299,6 +298,29 @@ class SettingsActivity : Activity() {
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
+    private fun pickZip() {
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+        }, REQ_ZIP)
+    }
+
+    /** Mở từ ô "＋ Thêm sticker" trong bàn phím: cuộn tới mục sticker và mở trình chọn ZIP. */
+    private fun handleImportIntent(i: Intent?) {
+        if (i?.getStringExtra(EXTRA_IMPORT) != "zip") return
+        i.removeExtra(EXTRA_IMPORT)
+        val card = stickerCard ?: return
+        scrollView?.post { scrollView?.smoothScrollTo(0, card.top - dp(12)) }
+        card.postDelayed({ pickZip() }, 350)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleImportIntent(intent)
+    }
+
     /** Nhập sticker ở luồng nền (zip vài trăm ảnh mất vài giây), xong thì báo số lượng. */
     private fun inBackground(msg: String, work: () -> Int) {
         toast(msg)
@@ -330,6 +352,7 @@ class SettingsActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_IMPORT = "import"
         private const val REQ_IMAGE = 7
         private const val REQ_STICKERS = 8
         private const val REQ_ZIP = 9

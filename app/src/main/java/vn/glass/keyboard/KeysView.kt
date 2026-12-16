@@ -688,6 +688,8 @@ class KeysView(context: Context, private val host: Host) : View(context) {
                     val dst = RectF(r.centerX() - bw / 2, r.centerY() - bh / 2, r.centerX() + bw / 2, r.centerY() + bh / 2)
                     emojiPaint.alpha = a
                     c.drawBitmap(bmp, null, dst, emojiPaint)
+                } else if (th?.text != null) {
+                    drawClipCell(c, th, r, a)   // ô "＋ Thêm sticker"
                 }
                 th?.badge?.let { drawBadge(c, it, r, a) }
             } else if (panel == Panel.CLIP) {
