@@ -30,6 +30,7 @@ class KeyboardSmokeTest {
         override fun onSuggestion(word: String) {}
         override fun onSticker(index: Int) {}
         override fun onStickerTab(index: Int) { typed += "tab$index" }
+        override fun onEmojiTab(index: Int) { typed += "etab$index" }
         override fun onStickerSuggestion(index: Int, from: android.graphics.RectF) { typed += "ssug$index" }
         override fun onEmoji(emoji: String) {}
         override fun onClip(index: Int) {}
@@ -210,6 +211,33 @@ class KeyboardSmokeTest {
         assertTrue(!keys.cursorMode)
         assertTrue("không được gõ dấu cách khi đang dời con trỏ: $typed", "SPACE" !in typed)
         assertEquals(0, cursorRows)
+    }
+
+    /** Emoji đủ các nhóm Unicode, có tab Gần đây, khay emoji có tab và cuộn được. */
+    @Test fun emojiGroupsAndRecent() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val raw = ctx.assets.open("emoji.txt").bufferedReader().readLines()
+        val names = raw.filter { it.startsWith("@") }.map { it.substring(1) }
+        assertEquals(9, names.size)
+        val total = raw.filter { !it.startsWith("@") && !it.startsWith("#") }.sumOf { it.split(' ').count(String::isNotEmpty) }
+        assertTrue("chỉ có $total emoji", total > 1800)
+        assertTrue(EmojiData.groups(ctx).isNotEmpty())
+
+        EmojiData.recordUse(ctx, "😂"); EmojiData.recordUse(ctx, "🥰"); EmojiData.recordUse(ctx, "😂")
+        assertEquals(listOf("😂", "🥰"), EmojiData.recent(ctx))
+        assertEquals(EmojiData.RECENT, EmojiData.tabs(ctx)[0].name)
+
+        val panel = KeyboardPanel(ctx, actions)
+        panel.applySettings(Prefs(ctx))
+        layout(panel)
+        val keys = panel.keys
+        keys.setPanel(KeysView.Panel.EMOJI)
+        keys.emojiTabs = listOf("Gần đây") + names
+        keys.emojis = raw[2].split(' ')               // nhóm Mặt cười, nhiều emoji → phải cuộn
+        layout(panel); draw(panel)
+        val dp = keys.resources.displayMetrics.density
+        tap(keys, 150 * dp, keys.padTop + 36 * dp + 6 * dp + 15 * dp)
+        assertTrue("chạm tab emoji không báo về: $typed", typed.any { it.startsWith("etab") })
     }
 
     @Test fun allThemesDraw() {

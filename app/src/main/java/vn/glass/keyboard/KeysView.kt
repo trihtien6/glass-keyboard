@@ -39,6 +39,8 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         fun onSticker(index: Int, from: RectF)
         /** Chọn tab bộ sticker trong khay. */
         fun onStickerTab(index: Int)
+        /** Chọn nhóm emoji. */
+        fun onEmojiTab(index: Int)
         /** Chạm sticker gợi ý trên thanh (theo chữ đang gõ). */
         fun onStickerSuggestion(index: Int, from: RectF)
         fun onEmoji(emoji: String)
@@ -134,6 +136,18 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         set(v) { field = v; if (width > 0) layoutTabs(); invalidate() }
     var stickerTab = 0
         set(v) { field = v; invalidate() }
+    /** Nhóm emoji (tab) và emoji của nhóm đang chọn. */
+    var emojiTabs: List<String> = emptyList()
+        set(v) { field = v; if (width > 0 && panel == Panel.EMOJI) layoutTabs(); invalidate() }
+    var emojiTab = 0
+        set(v) { field = v; invalidate() }
+    var emojis: List<String> = Stickers.EMOJI
+        set(v) { field = v; if (panel == Panel.EMOJI && width > 0) layoutTray(); invalidate() }
+    private val tabNames get() = if (panel == Panel.EMOJI) emojiTabs else stickerTabs
+    private var tabSel: Int
+        get() = if (panel == Panel.EMOJI) emojiTab else stickerTab
+        set(v) { if (panel == Panel.EMOJI) emojiTab = v else stickerTab = v }
+    private val hasTabs get() = panel == Panel.STICKER || (panel == Panel.EMOJI && emojiTabs.isNotEmpty())
     /** Sticker gợi ý theo chữ đang gõ, hiện trên thanh gợi ý. */
     var stickerSuggestions: List<Thumb> = emptyList()
         set(v) { field = v; layoutBar(); invalidate() }
@@ -301,7 +315,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             var y = bodyTop + dp(2f)
             for (r in rows) { layoutRow(r, left, right, y, rowH, true); y += rowH + rowGap }
         } else {
-            if (panel == Panel.STICKER) {
+            if (hasTabs) {
                 tabRect.set(left, bodyTop, right, bodyTop + tabH)
                 trayRect.set(left, bodyTop + tabH + dp(4f), right, bodyTop + trayH)
                 layoutTabs()
@@ -367,7 +381,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             val cols = if (compact) (inner.width() / dp(46f)).toInt().coerceIn(8, 16) else 8
             val g = dp(8f)
             val cw = (inner.width() - g * (cols - 1)) / cols
-            for (i in Stickers.EMOJI.indices) {
+            for (i in emojis.indices) {
                 val cx = inner.left + (i % cols) * (cw + g); val cy = inner.top + (i / cols) * (cw + g)
                 trayCells += RectF(cx, cy, cx + cw, cy + cw)
             }
@@ -382,7 +396,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         textPaint.textSize = dp(13f)
         var x = tabRect.left + dp(2f)
         val padH = dp(12f); val gap = dp(6f)
-        for (t in stickerTabs) {
+        for (t in tabNames) {
             val w = min(textPaint.measureText(t) + padH * 2, dp(150f))
             tabCells += RectF(x, tabRect.top + dp(2f), x + w, tabRect.bottom - dp(2f))
             x += w + gap
@@ -390,7 +404,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         tabContentW = x - tabRect.left
         val maxScroll = max(0f, tabContentW - tabRect.width())
         // giữ tab đang chọn trong tầm nhìn
-        tabCells.getOrNull(stickerTab)?.let { r ->
+        tabCells.getOrNull(tabSel)?.let { r ->
             if (r.right - tabScroll > tabRect.right) tabScroll = r.right - tabRect.right + dp(24f)
             if (r.left - tabScroll < tabRect.left) tabScroll = r.left - tabRect.left - dp(24f)
         }
@@ -581,10 +595,10 @@ class KeysView(context: Context, private val host: Host) : View(context) {
                 if (trayTouching && !trayScrolling && !longFired && e.actionMasked == MotionEvent.ACTION_UP) trayTap(e.x, e.y)
                 if (tabTouching && !tabScrolling && e.actionMasked == MotionEvent.ACTION_UP) {
                     val t = tabCells.indexOfFirst { it.contains(e.x + tabScroll, e.y) }
-                    if (t >= 0 && t != stickerTab) {
-                        stickerTab = t
+                    if (t >= 0 && t != tabSel) {
+                        tabSel = t
                         trayOpenedAt = SystemClock.uptimeMillis()
-                        host.onStickerTab(t)
+                        if (panel == Panel.EMOJI) host.onEmojiTab(t) else host.onStickerTab(t)
                         host.onKeyPressed(RectF(tabCells[t]).apply { offset(-tabScroll, 0f) }, null, false)
                     }
                 }
@@ -609,7 +623,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             barDown = barItems.firstOrNull { it.rect.contains(x, y) || (abs(it.rect.centerX() - x) < it.rect.width() / 2 + dp(3f) && y < it.rect.bottom + dp(4f)) }
             invalidate(); return
         }
-        if (panel == Panel.STICKER && tabRect.contains(x, y)) {
+        if (hasTabs && tabRect.contains(x, y)) {
             tabTouching = true; tabScrolling = false; tabDownX = x; tabDownScroll = tabScroll
             return
         }
@@ -684,7 +698,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         when (panel) {
             Panel.STICKER -> host.onSticker(i, r)
             Panel.CLIP -> host.onClip(i)
-            else -> host.onEmoji(Stickers.EMOJI[i])
+            else -> emojis.getOrNull(i)?.let { host.onEmoji(it) }
         }
         host.onKeyPressed(r, null, false)
     }
@@ -715,7 +729,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             c.scale(s, s, cx, cy)
         }
         val alpha = (fade.coerceIn(0f, 1f) * 255).toInt()
-        if (panel == Panel.STICKER) drawTabs(c, alpha)
+        if (hasTabs) drawTabs(c, alpha)
         if (panel != Panel.KEYS) animating = drawTray(c, now, alpha) or animating
         for (k in keys) {
             val a = if (cursorMode && !k.space) alpha * 30 / 100 else alpha
@@ -762,7 +776,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         c.translate(-tabScroll, 0f)
         textPaint.textSize = dp(13f)
         for ((i, r) in tabCells.withIndex()) {
-            val sel = i == stickerTab
+            val sel = i == tabSel
             keyPaint.shader = null
             keyPaint.color = if (clear) (if (sel) white(.34f) else black(.34f))
                 else if (sel) white(if (light) .85f else .34f) else white(if (light) .35f else .08f)
@@ -771,7 +785,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             strokePaint.shader = null; strokePaint.strokeWidth = dp(1f); strokePaint.color = white(if (sel) .7f else .2f)
             c.drawRoundRect(r, r.height() / 2, r.height() / 2, strokePaint)
             textPaint.color = ink; textPaint.alpha = if (sel) alpha else alpha * 3 / 4
-            val label = stickerTabs.getOrNull(i) ?: continue
+            val label = tabNames.getOrNull(i) ?: continue
             val shown = if (textPaint.measureText(label) > r.width() - dp(16f))
                 label.take(textPaint.breakText(label, true, r.width() - dp(16f) - textPaint.measureText("…"), null).coerceAtLeast(1)) + "…" else label
             c.drawText(shown, r.centerX(), r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
@@ -908,7 +922,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
                 drawClipCell(c, clipThumbs.getOrNull(i), r, a)
             } else {
                 emojiPaint.textSize = dp(26f); emojiPaint.alpha = a
-                c.drawText(Stickers.EMOJI[i], r.centerX(), r.centerY() - (emojiPaint.descent() + emojiPaint.ascent()) / 2, emojiPaint)
+                c.drawText(emojis.getOrElse(i) { "" }, r.centerX(), r.centerY() - (emojiPaint.descent() + emojiPaint.ascent()) / 2, emojiPaint)
             }
             c.restore()
         }

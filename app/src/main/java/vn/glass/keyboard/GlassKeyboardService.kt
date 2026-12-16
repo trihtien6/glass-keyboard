@@ -358,6 +358,17 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
     override fun onEmoji(emoji: String) {
         commitWord()
         currentInputConnection?.commitText(emoji, 1)
+        EmojiData.recordUse(this, emoji)
+    }
+
+    private var emojiGroups: List<EmojiData.Group> = emptyList()
+    private var lastEmojiGroup: String? = null
+
+    override fun onEmojiTab(index: Int) {
+        val g = emojiGroups.getOrNull(index) ?: return
+        lastEmojiGroup = g.name
+        panel?.keys?.emojiTab = index
+        panel?.keys?.emojis = g.items
     }
 
     override fun onToggleLanguage() {
@@ -412,6 +423,14 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
                 loadStickerTab(tab)
                 // chuẩn bị sẵn GIF của sticker tự vẽ (mã hoá mất chút thời gian)
                 worker.execute { Stickers.ALL.indices.forEach { runCatching { StickerStore.builtinGif(this, it) } } }
+            }
+            KeysView.Panel.EMOJI -> {
+                emojiGroups = EmojiData.tabs(this)
+                // mở lại nhóm lần trước; lần đầu: Gần đây nếu có, không thì Mặt cười
+                val tab = emojiGroups.indexOfFirst { it.name == lastEmojiGroup }.coerceAtLeast(0)
+                p.keys.emojiTab = tab
+                p.keys.emojiTabs = emojiGroups.map { it.name }
+                onEmojiTab(tab)
             }
             KeysView.Panel.CLIP -> {
                 if (prefs.clipHistory) clipboard?.let { clips.capture(it) }

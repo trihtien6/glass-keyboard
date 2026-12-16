@@ -31,6 +31,7 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
         fun onSuggestion(word: String)
         fun onSticker(index: Int)
         fun onStickerTab(index: Int)
+        fun onEmojiTab(index: Int)
         fun onStickerSuggestion(index: Int, from: RectF)
         fun onEmoji(emoji: String)
         fun onClip(index: Int)
@@ -191,6 +192,7 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
     override fun onToggleLanguage() = actions.onToggleLanguage()
     override fun onSticker(index: Int, from: RectF) = actions.onSticker(index)
     override fun onStickerTab(index: Int) = actions.onStickerTab(index)
+    override fun onEmojiTab(index: Int) = actions.onEmojiTab(index)
     override fun onCursor(dx: Int, dy: Int) = actions.onCursor(dx, dy)
     override fun onStickerSuggestion(index: Int, from: RectF) = actions.onStickerSuggestion(index, from)
 
