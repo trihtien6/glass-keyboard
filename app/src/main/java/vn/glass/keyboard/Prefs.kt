@@ -51,6 +51,10 @@ class Prefs(context: Context) {
     var stickerSuggest: Boolean
         get() = sp.getBoolean("sticker_suggest", true)
         set(v) = sp.edit().putBoolean("sticker_suggest", v).apply()
+    /** Hiện ảnh chụp màn hình mới trong khay 📋 và trên thanh gợi ý (cần quyền Ảnh). */
+    var screenshots: Boolean
+        get() = sp.getBoolean("screenshots", true)
+        set(v) = sp.edit().putBoolean("screenshots", v).apply()
     var wallpaperStamp: Long
         get() = sp.getLong(K_WALL_STAMP, 0)
         set(v) = sp.edit().putLong(K_WALL_STAMP, v).apply()

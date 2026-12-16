@@ -3,6 +3,10 @@
 
     <!-- Không có quyền INTERNET: bàn phím không gửi dữ liệu đi đâu. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Tuỳ chọn: đọc ảnh chụp màn hình mới để dán từ khay 📋 (chỉ đọc trong máy). -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <application
         android:allowBackup="false"
@@ -20,6 +24,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Màn hình trong suốt mở trình chọn ảnh của hệ thống -->
+        <activity
+            android:name=".PickImageActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <service
             android:name=".GlassKeyboardService"

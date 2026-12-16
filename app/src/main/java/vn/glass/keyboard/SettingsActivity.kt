@@ -42,6 +42,8 @@ class SettingsActivity : Activity() {
     private lateinit var stickerInfo: TextView
     private var stickerCard: LinearLayout? = null
     private var packList: LinearLayout? = null
+    private var shotSwitch: Switch? = null
+    private var shotInfo: TextView? = null
     private var scrollView: ScrollView? = null
     private val d by lazy { resources.displayMetrics.density }
     private fun dp(v: Int) = (v * d).toInt()
@@ -139,6 +141,14 @@ class SettingsActivity : Activity() {
         stickers.addView(packList)
         stickers.addView(switch("Gợi ý sticker khi gõ (vd. gõ \"cảm ơn\", \"haha\", \"đói\")", prefs.stickerSuggest) { prefs.stickerSuggest = it })
         stickers.addView(text("Từ khoá lấy từ tên ảnh và file .json trong ZIP (nếu có). Ví dụ ảnh tên cry.png sẽ hiện khi gõ \"khóc\" hoặc \"huhu\".", 13, alpha = .6f))
+        shotSwitch = switch("Hiện ảnh chụp màn hình mới trong khay 📋 để dán ngay", prefs.screenshots) { on ->
+            prefs.screenshots = on
+            if (on && !RecentShots.hasFullAccess(this)) askPhotos()
+            refresh()
+        }
+        stickers.addView(shotSwitch)
+        shotInfo = text("", 13, alpha = .6f)
+        stickers.addView(shotInfo)
         stickers.addView(pill("Xoá tất cả sticker của tôi", false) {
             AlertDialog.Builder(this)
                 .setTitle("Xoá tất cả sticker của tôi?")
@@ -170,7 +180,7 @@ class SettingsActivity : Activity() {
         })
 
         val about = card(col, "Giới thiệu")
-        about.addView(text("Mã nguồn tự viết (giấy phép MIT). Tham khảo ý tưởng từ HeliBoard (GPL-3.0), QWEA0/Liquid-Glass-Android và Kyant0/AndroidLiquidGlass (Apache-2.0) — không chép mã. Sticker là nhân vật tự vẽ. Không có quyền Internet, không thu thập dữ liệu gõ.", 13, alpha = .65f))
+        about.addView(text("Mã nguồn tự viết (giấy phép MIT). Tham khảo ý tưởng từ HeliBoard (GPL-3.0), QWEA0/Liquid-Glass-Android và Kyant0/AndroidLiquidGlass (Apache-2.0) — không chép mã. Sticker là nhân vật tự vẽ. Không có quyền Internet, không thu thập dữ liệu gõ. Quyền Ảnh (tuỳ chọn) chỉ để hiện ảnh chụp màn hình trong khay 📋.", 13, alpha = .65f))
 
         refresh()
         handleImportIntent(intent)
@@ -200,6 +210,12 @@ class SettingsActivity : Activity() {
         KeyboardTheme.ALL.forEachIndexed { i, t -> themeRow.addView(themePill(t, prefs.theme == i) { prefs.theme = i; refresh() }) }
         stickerInfo.text = "Đang có ${StickerStore.mine(this).size} sticker của bạn + ${Stickers.ALL.size} sticker GIF có sẵn (Bao, Mướp, Mặt tròn)."
         refreshPacks()
+        shotInfo?.text = when {
+            !prefs.screenshots -> "Đang tắt. Vẫn dán được ảnh bất kỳ bằng ô \"Chọn ảnh trong máy…\" trong khay 📋."
+            RecentShots.hasFullAccess(this) -> "✓ Đã cho phép. Chụp màn hình xong mở bàn phím: ảnh vừa chụp hiện trên thanh gợi ý, chạm là dán. Ảnh chỉ đọc trong máy, không gửi đi đâu."
+            RecentShots.hasPartialAccess(this) -> "Bạn chỉ cho phép vài ảnh nên ảnh chụp mới sẽ không tự hiện. Chạm lại công tắc và chọn \"Cho phép tất cả\"."
+            else -> "Cần quyền Ảnh để thấy ảnh chụp mới (Android không tự đưa ảnh chụp màn hình vào bộ nhớ tạm). Tắt rồi bật lại công tắc để cấp quyền."
+        }
         wallRow.removeAllViews()
         wallRow.addView(pill("Gradient động", !prefs.customWallpaper) { prefs.customWallpaper = false; refresh() })
         wallRow.addView(pill(if (prefs.customWallpaper) "Đổi ảnh…" else "Chọn ảnh…", prefs.customWallpaper) {
@@ -315,11 +331,17 @@ class SettingsActivity : Activity() {
 
     /** Mở từ ô "＋ Thêm sticker" trong bàn phím: cuộn tới mục sticker và mở trình chọn ZIP. */
     private fun handleImportIntent(i: Intent?) {
-        if (i?.getStringExtra(EXTRA_IMPORT) != "zip") return
+        val what = i?.getStringExtra(EXTRA_IMPORT) ?: return
         i.removeExtra(EXTRA_IMPORT)
         val card = stickerCard ?: return
         scrollView?.post { scrollView?.smoothScrollTo(0, card.top - dp(12)) }
-        card.postDelayed({ pickZip() }, 350)
+        when (what) {
+            "zip" -> card.postDelayed({ pickZip() }, 350)
+            "shots" -> card.postDelayed({
+                prefs.screenshots = true; shotSwitch?.isChecked = true
+                if (!RecentShots.hasFullAccess(this)) askPhotos() else refresh()
+            }, 350)
+        }
     }
 
     /** Danh sách bộ sticker của tôi: tên · số lượng, nút Đổi tên / Xoá. */
@@ -347,6 +369,19 @@ class SettingsActivity : Activity() {
             })
             list.addView(r)
         }
+    }
+
+    private fun askPhotos() = requestPermissions(RecentShots.permissions(), REQ_PHOTOS)
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_PHOTOS) return
+        toast(when {
+            RecentShots.hasFullAccess(this) -> "Đã cho phép. Ảnh chụp màn hình mới sẽ hiện trong bàn phím."
+            RecentShots.hasPartialAccess(this) -> "Chỉ được đọc vài ảnh đã chọn"
+            else -> "Chưa cho phép đọc ảnh"
+        })
+        refresh()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -389,6 +424,7 @@ class SettingsActivity : Activity() {
         const val EXTRA_IMPORT = "import"
         private const val REQ_IMAGE = 7
         private const val REQ_STICKERS = 8
+        private const val REQ_PHOTOS = 10
         private const val REQ_ZIP = 9
     }
 }

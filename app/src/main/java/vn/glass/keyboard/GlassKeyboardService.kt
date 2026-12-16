@@ -44,8 +44,9 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         if (prefs.clipHistory) clipboard?.let { clips.capture(it) }
         val p = panel
-        if (p != null && p.keys.panel == KeysView.Panel.CLIP) p.keys.clipThumbs = clips.thumbs()
+        if (p != null && p.keys.panel == KeysView.Panel.CLIP) showClipTray()
     }
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     override fun onCreate() {
         super.onCreate()
@@ -84,6 +85,7 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
     override fun onDestroy() {
         clipboard?.removePrimaryClipChangedListener(clipListener)
         clips.clear()
+        RecentShots.clearCache(this)
         worker.shutdownNow()
         super.onDestroy()
     }
@@ -110,6 +112,8 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         updateAutoShift()
         applyWindowBlur()
         if (!restarting) p.slideIn()
+        deliverPendingImage()
+        offerFreshScreenshot()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -181,7 +185,12 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         panel?.keys?.stickerSuggestions = emptyList()
     }
 
-    private var stickerSuggest: List<StickerStore.Item> = emptyList()
+    /** Ô ảnh trên thanh gợi ý: sticker khớp chữ đang gõ, hoặc ảnh chụp màn hình vừa chụp. */
+    private sealed class BarPick {
+        data class Sticker(val item: StickerStore.Item) : BarPick()
+        class Shot(val shot: RecentShots.Shot) : BarPick()
+    }
+    private var stickerSuggest: List<BarPick> = emptyList()
 
     /** Tìm sticker khớp 1–2 từ cuối trước con trỏ (gồm cả từ đang ghép). */
     private fun updateStickerSuggestions() {
@@ -194,8 +203,9 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         val toks = before.split(Regex("\\s+")).map { it.trim { ch -> !ch.isLetterOrDigit() } }.filter { it.isNotEmpty() }
         val found = if (toks.isEmpty()) emptyList()
         else StickerLibrary.search(this, toks.getOrElse(toks.size - 2) { "" }, toks.last(), 3)
-        if (found == stickerSuggest) return
-        stickerSuggest = found
+        val picks = found.map { BarPick.Sticker(it) }
+        if (picks == stickerSuggest) return
+        stickerSuggest = picks
         keys.stickerSuggestions = found.map { thumbOf(it) }
     }
 
@@ -206,11 +216,15 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
     }
 
     override fun onStickerSuggestion(index: Int, from: android.graphics.RectF) {
-        val item = stickerSuggest.getOrNull(index) ?: return
-        // bỏ từ vừa gõ (đã có sticker thay lời) — chỉ khi từ đó còn đang ghép
-        if (raw.isNotEmpty()) { raw.clear(); currentInputConnection?.setComposingText("", 1); currentInputConnection?.finishComposingText() }
-        clearSuggestions()
-        sendSticker(item)
+        when (val pick = stickerSuggest.getOrNull(index) ?: return) {
+            is BarPick.Shot -> { clearSuggestions(); sendShot(pick.shot) }
+            is BarPick.Sticker -> {
+                // bỏ từ vừa gõ (đã có sticker thay lời) — chỉ khi từ đó còn đang ghép
+                if (raw.isNotEmpty()) { raw.clear(); currentInputConnection?.setComposingText("", 1); currentInputConnection?.finishComposingText() }
+                clearSuggestions()
+                sendSticker(pick.item)
+            }
+        }
     }
 
     /** Chốt từ đang ghép (kèm ký tự theo sau nếu có). */
@@ -351,7 +365,14 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
             }
             KeysView.Panel.CLIP -> {
                 if (prefs.clipHistory) clipboard?.let { clips.capture(it) }
-                p.keys.clipThumbs = clips.thumbs()
+                showClipTray()
+                // ảnh chụp màn hình đọc ở luồng nền rồi hiện thêm
+                if (prefs.screenshots && RecentShots.hasAccess(this)) worker.execute {
+                    val found = RecentShots.latest(this)
+                    // chép + thu nhỏ trước ở luồng nền để khay không bị giật khi vẽ
+                    found.forEach { sh -> RecentShots.copy(this, sh)?.let { StickerStore.thumb(it, 200) } }
+                    main.post { shots = found; if (this.panel?.keys?.panel == KeysView.Panel.CLIP) showClipTray() }
+                }
             }
             else -> {}
         }
@@ -362,24 +383,107 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         sendSticker(stickerItems.getOrNull(index) ?: return)
     }
 
+    // ---------------- khay 📋: chọn ảnh, ảnh chụp màn hình, bộ nhớ tạm ----------------
+
+    private sealed class ClipCell {
+        object Pick : ClipCell()
+        object EnableShots : ClipCell()
+        class Shot(val shot: RecentShots.Shot) : ClipCell()
+        class Entry(val index: Int) : ClipCell()
+    }
+    private var clipCells: List<ClipCell> = emptyList()
+    private var shots: List<RecentShots.Shot> = emptyList()
+
+    private fun showClipTray() {
+        val p = panel ?: return
+        if (!prefs.screenshots || !RecentShots.hasAccess(this)) shots = emptyList()
+        val cells = ArrayList<ClipCell>()
+        cells += ClipCell.Pick
+        if (prefs.screenshots && !RecentShots.hasAccess(this)) cells += ClipCell.EnableShots
+        shots.forEach { cells += ClipCell.Shot(it) }
+        clips.entries.indices.forEach { cells += ClipCell.Entry(it) }
+        clipCells = cells
+        val entryThumbs = clips.thumbs()
+        p.keys.clipThumbs = cells.map { c ->
+            when (c) {
+                ClipCell.Pick -> KeysView.Thumb(null, "🖼  Chọn ảnh trong máy…")
+                ClipCell.EnableShots -> KeysView.Thumb(null, "📷  Hiện ảnh chụp màn hình: chạm để cho phép")
+                is ClipCell.Shot -> KeysView.Thumb(null, null, if (c.shot.ageSec < 120) "Mới chụp" else "Ảnh chụp") {
+                    RecentShots.copy(this, c.shot)?.let { StickerStore.thumb(it, 200) }
+                }
+                is ClipCell.Entry -> entryThumbs[c.index]
+            }
+        }
+    }
+
     override fun onClip(index: Int) {
-        val e = clips.entries.getOrNull(index) ?: return
+        when (val c = clipCells.getOrNull(index) ?: return) {
+            ClipCell.Pick -> pickImage()
+            ClipCell.EnableShots -> openSettings("shots")
+            is ClipCell.Shot -> sendShot(c.shot)
+            is ClipCell.Entry -> {
+                val e = clips.entries.getOrNull(c.index) ?: return
+                commitWord()
+                if (e.file != null) sendImage(e.file, e.mime ?: "image/png", "Ảnh")
+                else if (e.text != null) currentInputConnection?.commitText(e.text, 1)
+            }
+        }
+    }
+
+    private var sentShotId = -1L
+
+    private fun sendShot(s: RecentShots.Shot) {
         commitWord()
-        if (e.file != null) sendImage(e.file, e.mime ?: "image/png", "Ảnh")
-        else if (e.text != null) currentInputConnection?.commitText(e.text, 1)
+        val f = RecentShots.copy(this, s) ?: run { toast("Không đọc được ảnh này"); return }
+        sentShotId = s.id
+        sendImage(f, RecentShots.mimeOf(f), "Ảnh chụp màn hình")
+    }
+
+    /** Mở trình chọn ảnh của hệ thống; ảnh chọn xong được dán khi quay lại ô chat. */
+    private fun pickImage() {
+        commitWord()
+        startActivity(Intent(this, PickImageActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+    }
+
+    private fun deliverPendingImage() {
+        val p = takePending() ?: return
+        // đợi ô chat nhận lại tiêu điểm rồi mới gửi
+        main.postDelayed({ if (p.first.exists()) sendImage(p.first, p.second, "Ảnh") }, 350)
+    }
+
+    /** Vừa chụp màn hình (≤ 2 phút) → hiện ảnh đó trên thanh gợi ý để dán bằng một chạm. */
+    private fun offerFreshScreenshot() {
+        if (!prefs.screenshots || !RecentShots.hasAccess(this)) return
+        worker.execute {
+            val s = RecentShots.latest(this, 1, 120).firstOrNull() ?: return@execute
+            if (s.id == sentShotId) return@execute
+            val f = RecentShots.copy(this, s) ?: return@execute
+            val bmp = StickerStore.thumb(f, 200) ?: return@execute
+            main.post {
+                val keys = panel?.keys ?: return@post
+                if (raw.isNotEmpty() || stickerSuggest.isNotEmpty()) return@post
+                stickerSuggest = listOf(BarPick.Shot(s))
+                keys.stickerSuggestions = listOf(KeysView.Thumb(bmp, null, "Mới"))
+            }
+        }
     }
 
     override fun onTrayLongPress(panel: KeysView.Panel, index: Int) {
         when (panel) {
             KeysView.Panel.CLIP -> {
-                val e = clips.entries.getOrNull(index) ?: return
-                if (e.file != null) {
-                    val f = StickerStore.importFile(this, e.file)
+                val c = clipCells.getOrNull(index)
+                val file = when (c) {
+                    is ClipCell.Shot -> RecentShots.copy(this, c.shot)
+                    is ClipCell.Entry -> clips.entries.getOrNull(c.index)?.file
+                    else -> return
+                }
+                if (file != null) {
+                    val f = StickerStore.importFile(this, file)
                     if (f != null) StickerLibrary.register(this, listOf(f), StickerLibrary.MINE)
                     toast(if (f != null) "Đã lưu ảnh vào Sticker của tôi" else "Không lưu được ảnh này")
-                } else {
-                    clips.remove(index)
-                    this.panel?.keys?.clipThumbs = clips.thumbs()
+                } else if (c is ClipCell.Entry) {
+                    clips.remove(c.index)
+                    showClipTray()
                     toast("Đã xoá khỏi bộ nhớ tạm")
                 }
             }
@@ -388,12 +492,14 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         }
     }
 
-    /** Mở app cài đặt ở mục "Sticker của tôi" và bật sẵn trình chọn file ZIP. */
-    private fun openStickerImport() {
+    private fun openStickerImport() = openSettings("zip")
+
+    /** Mở app cài đặt: "zip" = nhập sticker ZIP, "shots" = xin quyền đọc ảnh chụp màn hình. */
+    private fun openSettings(what: String) {
         requestHideSelf(0)
         startActivity(Intent(this, SettingsActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(SettingsActivity.EXTRA_IMPORT, "zip"))
+            .putExtra(SettingsActivity.EXTRA_IMPORT, what))
     }
 
     private fun accepts(mime: String): Boolean {
@@ -471,6 +577,19 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         } else {
             w.setBackgroundBlurRadius(0)
             w.setBackgroundDrawable(ColorDrawable(0))
+        }
+    }
+
+    companion object {
+        @Volatile private var pending: Triple<File, String, Long>? = null
+
+        /** Ảnh chọn từ PickImageActivity, chờ dán khi ô chat nhận lại bàn phím (hết hạn sau 2 phút). */
+        fun pendingImage(f: File, mime: String) { pending = Triple(f, mime, System.currentTimeMillis()) }
+
+        private fun takePending(): Pair<File, String>? {
+            val p = pending ?: return null
+            pending = null
+            return if (System.currentTimeMillis() - p.third < 120_000) p.first to p.second else null
         }
     }
 }

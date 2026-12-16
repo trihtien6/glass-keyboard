@@ -162,6 +162,14 @@ class KeyboardSmokeTest {
         val info = EditorInfo().apply { inputType = android.text.InputType.TYPE_CLASS_TEXT; imeOptions = EditorInfo.IME_ACTION_SEND }
         service.onStartInputView(info, false)
         draw(view)
+        // khay 📋 luôn có ô "Chọn ảnh", thêm ô xin quyền khi chưa cho phép đọc ảnh
+        val keys = (view as KeyboardPanel).keys
+        keys.setPanel(KeysView.Panel.CLIP); layout(view); draw(view)
+        // có quyền ảnh nhưng không có ảnh nào → không crash, vẫn vẽ được
+        org.robolectric.Shadows.shadowOf(service.application).grantPermissions(*RecentShots.permissions())
+        assertTrue(RecentShots.hasAccess(service))
+        assertEquals(0, RecentShots.latest(service).size)
+        keys.setPanel(KeysView.Panel.STICKER); layout(view); draw(view)
     }
 
     @Test fun stickersRender() {
