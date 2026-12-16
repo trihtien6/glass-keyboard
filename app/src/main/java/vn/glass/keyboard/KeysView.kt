@@ -620,6 +620,12 @@ class KeysView(context: Context, private val host: Host) : View(context) {
                     // vuốt ngang đủ xa thì vào chế độ con trỏ ngay, không cần chờ giữ
                     if (!cursorMode && abs(x - spaceAnchorX) > dp(16f)) { repeatHandler.removeCallbacks(cursorHold); enterCursorMode() }
                     if (cursorMode) cursorDrag(x, y)
+                    // giọt kính trượt theo ngón tay dọc thanh phím cách (như tay nắm), không đứng yên chỗ bắt đầu
+                    spaceKey?.rect?.let { r ->
+                        val lx = if (cursorMode) x.coerceIn(r.left + r.height() / 2, r.right - r.height() / 2) else x
+                        val ly = if (cursorMode) r.centerY() else y
+                        host.onFinger(lx, ly, true)
+                    }
                     invalidate()
                     return true
                 }
