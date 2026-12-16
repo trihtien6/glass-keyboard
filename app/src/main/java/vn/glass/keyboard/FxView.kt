@@ -67,6 +67,25 @@ class FxView(context: Context) : View(context) {
     }
     private val clip = Path()
 
+    // Gradient dựng một lần rồi chỉ đổi vị trí/độ mờ (trước đây tạo 4–5 gradient mới mỗi khung hình).
+    private var lensShaders: Array<Shader>? = null
+    private var lensShaderR = 0f
+    private fun lensShaders(r: Float): Array<Shader> {
+        lensShaders?.let { if (r == lensShaderR) return it }
+        val a = arrayOf<Shader>(
+            RadialGradient(0f, dp(8f), r * 1.3f, intArrayOf(Color.argb(50, 0, 0, 0), Color.TRANSPARENT), null, Shader.TileMode.CLAMP),
+            RadialGradient(-r * .4f, -r * .5f, r * 1.2f, intArrayOf(Color.argb(140, 255, 255, 255), Color.argb(20, 255, 255, 255), Color.TRANSPARENT),
+                floatArrayOf(0f, .35f, .6f), Shader.TileMode.CLAMP),
+            RadialGradient(r * .4f, r * .6f, r * .8f, intArrayOf(Color.argb(64, 255, 255, 255), Color.TRANSPARENT), floatArrayOf(0f, .5f), Shader.TileMode.CLAMP),
+            RadialGradient(0f, 0f, r, intArrayOf(Color.TRANSPARENT, Color.argb(115, 255, 255, 255)), floatArrayOf(.72f, 1f), Shader.TileMode.CLAMP),
+        )
+        lensShaders = a; lensShaderR = r
+        return a
+    }
+    /** Chấm sáng tia lửa: gradient bán kính 1 ở gốc, phóng/dời bằng ma trận. */
+    private val sparkGlow = RadialGradient(0f, 0f, 1f, intArrayOf(Color.argb(204, 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+    private val sparkM = android.graphics.Matrix()
+
     var onLensChanged: (() -> Unit)? = null
 
     init {
@@ -174,19 +193,13 @@ class FxView(context: Context) : View(context) {
             c.scale(lensAmount * (1 + lensStretch), lensAmount * (1 - lensStretch * .6f))
             val op = if (lensHeld) min(1f, lt * 1.4f) else lensAmount
             // bóng đổ + viền trắng .7 + phát sáng trong
-            paint.shader = RadialGradient(0f, dp(8f), r * 1.3f, intArrayOf(Color.argb((50 * op).toInt(), 0, 0, 0), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
-            c.drawCircle(0f, dp(8f), r * 1.3f, paint)
-            paint.shader = RadialGradient(-r * .4f, -r * .5f, r * 1.2f,
-                intArrayOf(Color.argb((140 * op).toInt(), 255, 255, 255), Color.argb((20 * op).toInt(), 255, 255, 255), Color.TRANSPARENT),
-                floatArrayOf(0f, .35f, .6f), Shader.TileMode.CLAMP)
-            c.drawCircle(0f, 0f, r, paint)
-            paint.shader = RadialGradient(r * .4f, r * .6f, r * .8f,
-                intArrayOf(Color.argb((64 * op).toInt(), 255, 255, 255), Color.TRANSPARENT), floatArrayOf(0f, .5f), Shader.TileMode.CLAMP)
-            c.drawCircle(0f, 0f, r, paint)
-            paint.shader = RadialGradient(0f, 0f, r, intArrayOf(Color.TRANSPARENT, Color.argb((115 * op).toInt(), 255, 255, 255)),
-                floatArrayOf(.72f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(0f, 0f, r, paint)
-            paint.shader = null
+            val sh = lensShaders(r)
+            paint.alpha = (255 * op).toInt().coerceIn(0, 255)
+            paint.shader = sh[0]; c.drawCircle(0f, dp(8f), r * 1.3f, paint)
+            paint.shader = sh[1]; c.drawCircle(0f, 0f, r, paint)
+            paint.shader = sh[2]; c.drawCircle(0f, 0f, r, paint)
+            paint.shader = sh[3]; c.drawCircle(0f, 0f, r, paint)
+            paint.shader = null; paint.alpha = 255
             stroke.strokeWidth = dp(1.5f); stroke.color = Color.argb((178 * op).toInt(), 255, 255, 255)
             c.drawCircle(0f, 0f, r - dp(.75f), stroke)
             c.restore()
@@ -201,8 +214,12 @@ class FxView(context: Context) : View(context) {
             val e = sparkEase.getInterpolation(t)
             val x = s.x + s.dx * e; val y = s.y + s.dy * e
             val rr = dp(3.5f) * s.size * (1 - e)
-            paint.shader = RadialGradient(x, y, rr * 3.2f + .1f, intArrayOf(Color.argb((204 * (1 - e)).toInt(), 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
-            c.drawCircle(x, y, rr * 3.2f + .1f, paint)
+            val gr = rr * 3.2f + .1f
+            sparkM.setScale(gr, gr); sparkM.postTranslate(x, y)
+            sparkGlow.setLocalMatrix(sparkM)
+            paint.shader = sparkGlow; paint.alpha = (255 * (1 - e)).toInt()
+            c.drawCircle(x, y, gr, paint)
+            paint.alpha = 255
             paint.shader = null; paint.color = Color.argb((255 * (1 - e)).toInt(), 255, 255, 255)
             c.drawCircle(x, y, rr, paint)
             anim = true

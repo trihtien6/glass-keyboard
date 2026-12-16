@@ -174,6 +174,8 @@ class SettingsActivity : Activity() {
         opts.addView(switch("Chuyển động đầy đủ (tắt để tiết kiệm pin)", prefs.fullMotion) { prefs.fullMotion = it })
         opts.addView(switch("Làm mờ app phía sau (thử nghiệm, Android 12+)", prefs.blurBehind) { prefs.blurBehind = it })
         opts.addView(switch("Học từ mới để gợi ý (chỉ lưu trong máy)", prefs.learnWords) { prefs.learnWords = it })
+        opts.addView(switch("Gõ hai dấu cách thành dấu chấm", prefs.doubleSpacePeriod) { prefs.doubleSpacePeriod = it })
+        opts.addView(text("Mẹo: giữ q…p để gõ số 1…0 · giữ phím cách rồi kéo để dời con trỏ · vuốt trái từ ⌫ để xoá theo từ (vuốt ngược lại để huỷ).", 13, alpha = .6f))
         opts.addView(switch("Lưu lịch sử bộ nhớ tạm (chỉ khi bàn phím đang chạy, không lưu mật khẩu)", prefs.clipHistory) { prefs.clipHistory = it })
         opts.addView(pill("Xoá các từ đã học", false) {
             Suggestions.clearLearned(this); toast("Đã xoá từ đã học")

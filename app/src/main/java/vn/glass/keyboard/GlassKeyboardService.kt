@@ -163,6 +163,36 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
 
     // ---------------- di chuyển con trỏ bằng phím cách ----------------
 
+    private var lastSpaceAt = 0L
+
+    // ---------------- vuốt từ ⌫ để xoá theo từ ----------------
+
+    private var delBase = -1                 // vị trí con trỏ lúc bắt đầu vuốt
+    private var delText: CharSequence = ""   // chữ phía trước con trỏ lúc bắt đầu vuốt
+    private var delCount = 0                 // số ký tự đang chọn để xoá
+
+    override fun onDeleteSwipe(words: Int) {
+        val ic = currentInputConnection ?: return
+        if (delBase < 0 && delCount == 0 && delText.isEmpty()) {
+            if (raw.isNotEmpty()) commitWord()
+            clearSuggestions()
+            delText = ic.getTextBeforeCursor(500, 0) ?: ""
+            delBase = maxOf(selStart, selEnd)
+        }
+        delCount = TextOps.wordsBackLength(delText, words)
+        // tô chọn phần sẽ xoá để thấy trước; vuốt ngược lại thì bỏ chọn
+        if (delBase >= 0) ic.setSelection(delBase - delCount, delBase)
+    }
+
+    override fun onDeleteSwipeEnd() {
+        val ic = currentInputConnection
+        if (ic != null && delCount > 0) {
+            if (delBase >= 0) ic.commitText("", 1) else ic.deleteSurroundingText(delCount, 0)
+        }
+        delBase = -1; delText = ""; delCount = 0
+        updateAutoShift()
+    }
+
     private var selStart = -1
     private var selEnd = -1
 
@@ -311,7 +341,19 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
                     else sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
                 }
             }
-            "SPACE" -> commitWord(" ")
+            "SPACE" -> {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (raw.isEmpty() && prefs.doubleSpacePeriod && now - lastSpaceAt < 700 &&
+                    TextOps.doubleSpaceToPeriod(ic.getTextBeforeCursor(2, 0))) {
+                    ic.deleteSurroundingText(1, 0)
+                    ic.commitText(". ", 1)
+                    clearSuggestions()
+                    lastSpaceAt = 0
+                } else {
+                    commitWord(" ")
+                    lastSpaceAt = now
+                }
+            }
             "ENTER" -> { commitWord(); performEnter() }
             else -> {
                 if (isWordKey(code)) { raw.append(code); showComposing() } else commitWord(code)

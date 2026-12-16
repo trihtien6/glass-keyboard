@@ -27,6 +27,8 @@ class KeyboardSmokeTest {
     private val actions = object : KeyboardPanel.Actions {
         override fun onKey(code: String) { typed += code }
         override fun onCursor(dx: Int, dy: Int) { cursor += dx; cursorRows += dy }
+        override fun onDeleteSwipe(words: Int) { typed += "delw$words" }
+        override fun onDeleteSwipeEnd() { typed += "delend" }
         override fun onSuggestion(word: String) {}
         override fun onSticker(index: Int) {}
         override fun onStickerTab(index: Int) { typed += "tab$index" }
@@ -300,6 +302,56 @@ class KeyboardSmokeTest {
         assertTrue("không mở bảng màu da", keys.tonesShown)
         assertTrue("nhấn giữ không được gửi emoji: $sent", sent.isEmpty())
         draw(panel)
+    }
+
+    @Test fun textOps() {
+        assertEquals(4, TextOps.wordsBackLength("xin chào", 1))
+        assertEquals(5, TextOps.wordsBackLength("xin chào  ", 1))
+        assertEquals(8, TextOps.wordsBackLength("xin chào", 2))
+        assertEquals(8, TextOps.wordsBackLength("xin chào", 5))
+        assertTrue(TextOps.doubleSpaceToPeriod("chào "))
+        assertTrue(!TextOps.doubleSpaceToPeriod("chào. "))
+        assertTrue(!TextOps.doubleSpaceToPeriod(" "))
+        assertEquals("1", TextOps.TOP_ROW_DIGITS["q"]); assertEquals("0", TextOps.TOP_ROW_DIGITS["p"])
+    }
+
+    /** Giữ q → bỏ chữ q vừa gõ, gõ 1. */
+    @Test fun holdTopRowForDigit() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val panel = KeyboardPanel(ctx, actions)
+        panel.applySettings(Prefs(ctx))
+        layout(panel)
+        val keys = panel.keys
+        val q = keys.keyRects()[0]
+        typed.clear()
+        val t = SystemClock.uptimeMillis()
+        keys.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, q.centerX(), q.centerY(), 0))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(450, java.util.concurrent.TimeUnit.MILLISECONDS)
+        keys.dispatchTouchEvent(MotionEvent.obtain(t, t + 450, MotionEvent.ACTION_UP, q.centerX(), q.centerY(), 0))
+        assertEquals(listOf("q", "DEL", "1"), typed.map { it.lowercase().let { c -> if (c == "del") "DEL" else c } })
+    }
+
+    /** Vuốt trái từ ⌫ chọn số từ cần xoá, nhấc tay thì xoá. */
+    @Test fun swipeDeleteWords() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val panel = KeyboardPanel(ctx, actions)
+        panel.applySettings(Prefs(ctx))
+        layout(panel)
+        val keys = panel.keys
+        val rects = keys.keyRects()
+        // ⌫ là phím phải nhất của hàng thứ 3
+        val row3 = rects.map { it.centerY() }.distinct().sorted()[2]
+        val del = rects.filter { it.centerY() == row3 }.maxBy { it.right }
+        val dp = keys.resources.displayMetrics.density
+        typed.clear()
+        val t = SystemClock.uptimeMillis()
+        val y = del.centerY(); val x0 = del.centerX()
+        keys.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x0, y, 0))
+        keys.dispatchTouchEvent(MotionEvent.obtain(t, t + 50, MotionEvent.ACTION_MOVE, x0 - 30 * dp, y, 0))
+        keys.dispatchTouchEvent(MotionEvent.obtain(t, t + 100, MotionEvent.ACTION_MOVE, x0 - 60 * dp, y, 0))
+        draw(panel)
+        keys.dispatchTouchEvent(MotionEvent.obtain(t, t + 150, MotionEvent.ACTION_UP, x0 - 60 * dp, y, 0))
+        assertEquals(listOf("DEL", "delw1", "delw2", "delend"), typed)
     }
 
     @Test fun allThemesDraw() {

@@ -59,6 +59,10 @@ class Prefs(context: Context) {
     var screenshots: Boolean
         get() = sp.getBoolean("screenshots", true)
         set(v) = sp.edit().putBoolean("screenshots", v).apply()
+    /** Gõ hai dấu cách liền nhau thành ". " (rồi viết hoa câu sau). */
+    var doubleSpacePeriod: Boolean
+        get() = sp.getBoolean("double_space", true)
+        set(v) = sp.edit().putBoolean("double_space", v).apply()
     var wallpaperStamp: Long
         get() = sp.getLong(K_WALL_STAMP, 0)
         set(v) = sp.edit().putLong(K_WALL_STAMP, v).apply()

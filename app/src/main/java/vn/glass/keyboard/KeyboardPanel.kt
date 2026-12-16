@@ -28,6 +28,8 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
     interface Actions {
         fun onKey(code: String)
         fun onCursor(dx: Int, dy: Int)
+        fun onDeleteSwipe(words: Int)
+        fun onDeleteSwipeEnd()
         fun onSuggestion(word: String)
         fun onSticker(index: Int)
         fun onStickerTab(index: Int)
@@ -194,6 +196,8 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
     override fun onStickerTab(index: Int) = actions.onStickerTab(index)
     override fun onEmojiTab(index: Int) = actions.onEmojiTab(index)
     override fun onCursor(dx: Int, dy: Int) = actions.onCursor(dx, dy)
+    override fun onDeleteSwipe(words: Int) = actions.onDeleteSwipe(words)
+    override fun onDeleteSwipeEnd() = actions.onDeleteSwipeEnd()
     override fun onStickerSuggestion(index: Int, from: RectF) = actions.onStickerSuggestion(index, from)
 
     override fun onKeyPressed(key: RectF, label: String?, isChar: Boolean) {

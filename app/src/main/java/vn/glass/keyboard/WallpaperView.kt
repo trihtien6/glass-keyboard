@@ -52,7 +52,11 @@ class WallpaperView(context: Context) : View(context) {
 
     private class Blob(val sizeDp: Float, val xFrac: Float, val yFrac: Float, var color: Int, val delay: Float) {
         var pulseAt = 0L
+        // gradient bán kính 1 ở gốc, dựng lại chỉ khi đổi màu; mỗi khung chỉ phóng/dời bằng ma trận
+        var shader: Shader? = null
+        var shaderColor = 0
     }
+    private val blobM = Matrix()
 
     // Toạ độ ước lượng từ demo, quy về khung bàn phím
     private val blobs = listOf(
@@ -149,12 +153,17 @@ class WallpaperView(context: Context) : View(context) {
                 val r = b.sizeDp * d / 2 * scale
                 val cx = b.xFrac * width + 40 * d * ph
                 val cy = b.yFrac * height - 60 * d * ph
-                blobPaint.shader = RadialGradient(
-                    cx, cy, r * 1.35f,
-                    intArrayOf(withAlpha(b.color, .75f * alpha / 255f), withAlpha(b.color, .35f * alpha / 255f), Color.TRANSPARENT),
-                    floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP,
-                )
-                c.drawCircle(cx, cy, r * 1.35f, blobPaint)
+                if (b.shader == null || b.shaderColor != b.color) {
+                    b.shader = RadialGradient(0f, 0f, 1f,
+                        intArrayOf(withAlpha(b.color, .75f), withAlpha(b.color, .35f), Color.TRANSPARENT),
+                        floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+                    b.shaderColor = b.color
+                }
+                val rr = r * 1.35f
+                blobM.setScale(rr, rr); blobM.postTranslate(cx, cy)
+                b.shader!!.setLocalMatrix(blobM)
+                blobPaint.shader = b.shader; blobPaint.alpha = alpha
+                c.drawCircle(cx, cy, rr, blobPaint)
             }
             if (animate || busy) postInvalidateOnAnimation()
         }

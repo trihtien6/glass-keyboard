@@ -35,6 +35,10 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         fun onKey(code: String)
         /** Giữ phím cách rồi vuốt: dời con trỏ dx ký tự ngang, dy dòng dọc. */
         fun onCursor(dx: Int, dy: Int)
+        /** Vuốt trái từ ⌫: chọn [words] từ cuối để xoá (0 = huỷ chọn). */
+        fun onDeleteSwipe(words: Int)
+        /** Nhấc tay sau khi vuốt từ ⌫: xoá phần đã chọn. */
+        fun onDeleteSwipeEnd()
         fun onSuggestion(word: String)
         fun onSticker(index: Int, from: RectF)
         /** Chọn tab bộ sticker trong khay. */
@@ -227,6 +231,10 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    // vệt sáng theo ngón tay: dựng một lần ở gốc toạ độ, mỗi khung chỉ dời ma trận
+    private val fingerGlow by lazy { RadialGradient(0f, 0f, dp(260f), intArrayOf(white(.22f), Color.TRANSPARENT), floatArrayOf(0f, .6f), Shader.TileMode.CLAMP) }
+    private val glowM = android.graphics.Matrix()
+    private val tmpRect = RectF()
     private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val clip = Path()
 
@@ -519,6 +527,25 @@ class KeysView(context: Context, private val host: Host) : View(context) {
 
     // =================== cảm ứng ===================
 
+    // ---- giữ phím hàng trên ra số ----
+    private var holdKey: Key? = null
+    private val holdDigit = Runnable {
+        val k = holdKey ?: return@Runnable
+        val d = TextOps.TOP_ROW_DIGITS[k.code] ?: return@Runnable
+        if (!k.down || fingerX < 0 || !k.rect.contains(fingerX, fingerY)) return@Runnable
+        holdKey = null
+        host.onKey("DEL")          // bỏ chữ vừa gõ khi chạm
+        host.onKey(d)
+        host.onKeyPressed(k.rect, d, true)
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    // ---- vuốt từ ⌫ để xoá theo từ ----
+    private var delKey: Key? = null
+    private var delDownX = 0f
+    private var delSwiping = false
+    private var delWords = 0
+
     private var repeatKey: Key? = null
     private val repeatRunnable = object : Runnable {
         override fun run() {
@@ -616,6 +643,24 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             MotionEvent.ACTION_MOVE -> {
                 val x = e.getX(0); val y = e.getY(0)
                 fingerX = x; fingerY = y
+                if (delKey != null) {
+                    val pull = delDownX - x
+                    if (!delSwiping && pull > dp(20f)) {
+                        delSwiping = true
+                        repeatKey = null; repeatHandler.removeCallbacks(repeatRunnable)
+                    }
+                    if (delSwiping) {
+                        val n = if (pull <= dp(20f)) 0 else ((pull - dp(20f)) / dp(28f)).toInt() + 1
+                        if (n != delWords) {
+                            delWords = n
+                            host.onDeleteSwipe(n)
+                            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                        host.onFinger(x, y, true)
+                        invalidate()
+                        return true
+                    }
+                }
                 if (spaceKey != null) {
                     // vuốt ngang đủ xa thì vào chế độ con trỏ ngay, không cần chờ giữ
                     if (!cursorMode && abs(x - spaceAnchorX) > dp(16f)) { repeatHandler.removeCallbacks(cursorHold); enterCursorMode() }
@@ -653,6 +698,9 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 repeatHandler.removeCallbacks(longPress)
                 repeatHandler.removeCallbacks(cursorHold)
+                repeatHandler.removeCallbacks(holdDigit); holdKey = null
+                if (delSwiping) host.onDeleteSwipeEnd()
+                delKey = null; delSwiping = false; delWords = 0
                 spaceKey?.let { sk ->
                     // chạm nhanh (không vào chế độ con trỏ) → gõ dấu cách khi nhấc tay
                     if (!cursorMode && e.actionMasked == MotionEvent.ACTION_UP) host.onKey(sk.code)
@@ -717,7 +765,13 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             invalidate(); return
         }
         press(k)
-        if (k.code == "DEL") { repeatKey = k; repeatHandler.postDelayed(repeatRunnable, 450) }
+        if (k.code == "DEL") {
+            repeatKey = k; repeatHandler.postDelayed(repeatRunnable, 450)
+            delKey = k; delDownX = x; delSwiping = false; delWords = 0
+        }
+        if (layer == Layer.ABC && TextOps.TOP_ROW_DIGITS.containsKey(k.code)) {
+            holdKey = k; repeatHandler.removeCallbacks(holdDigit); repeatHandler.postDelayed(holdDigit, 380)
+        }
         invalidate()
     }
 
@@ -780,7 +834,8 @@ class KeysView(context: Context, private val host: Host) : View(context) {
 
         // ánh sáng theo ngón tay (kb::before): radial 260dp trắng .22
         if (fingerX >= 0 && fullMotion) {
-            glowPaint.shader = RadialGradient(fingerX, fingerY, dp(260f), intArrayOf(white(.22f), Color.TRANSPARENT), floatArrayOf(0f, .6f), Shader.TileMode.CLAMP)
+            glowM.setTranslate(fingerX, fingerY); fingerGlow.setLocalMatrix(glowM)
+            glowPaint.shader = fingerGlow
             c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glowPaint)
         }
 
@@ -906,13 +961,13 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         strokePaint.shader = null; strokePaint.strokeWidth = dp(1f); strokePaint.color = white(.22f * alpha / 255)
         c.drawRoundRect(r, keyRadius, keyRadius, strokePaint)
         strokePaint.shader = k.edge; strokePaint.alpha = alpha
-        val inset = RectF(r); inset.inset(dp(1f), dp(1f))
-        c.drawRoundRect(inset, keyRadius - dp(1f), keyRadius - dp(1f), strokePaint)
+        tmpRect.set(r); tmpRect.inset(dp(1f), dp(1f))
+        c.drawRoundRect(tmpRect, keyRadius - dp(1f), keyRadius - dp(1f), strokePaint)
         strokePaint.shader = null
         if (k.down) {
             strokePaint.strokeWidth = dp(6f); strokePaint.color = white(.25f)
-            val ins = RectF(r); ins.inset(dp(3f), dp(3f))
-            c.drawRoundRect(ins, keyRadius - dp(3f), keyRadius - dp(3f), strokePaint)
+            tmpRect.set(r); tmpRect.inset(dp(3f), dp(3f))
+            c.drawRoundRect(tmpRect, keyRadius - dp(3f), keyRadius - dp(3f), strokePaint)
         }
 
         // gợn sóng: vòng tròn trắng .55 phóng ×4 rồi tan trong .5s
@@ -941,7 +996,11 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         textPaint.color = if (dark) 0xFF2A1050.toInt() else ink
         textPaint.alpha = alpha
         if (!dark && (!light || clear)) textPaint.setShadowLayer(dp(2f), 0f, dp(1f), Color.argb(64, 0, 0, 0)) else textPaint.clearShadowLayer()
-        val label = if (k.code == "SPACE" && cursorMode) "◀   di chuyển con trỏ   ▶" else k.label
+        val label = when {
+            k.code == "SPACE" && cursorMode -> "◀   di chuyển con trỏ   ▶"
+            k.code == "DEL" && delSwiping -> if (delWords > 0) "−$delWords từ" else "huỷ"
+            else -> k.label
+        }
         c.drawText(label, r.centerX(), r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
         textPaint.clearShadowLayer()
         c.restore()
