@@ -205,6 +205,7 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
     }
 
     override fun onLayoutChanged() {
+        fx.scale = if (keys.compact) .7f else 1f
         post { updateWallpaperEffect() }
     }
 

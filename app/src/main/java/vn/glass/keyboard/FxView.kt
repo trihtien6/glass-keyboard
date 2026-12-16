@@ -34,6 +34,8 @@ class FxView(context: Context) : View(context) {
     var panelRadius = dp(28f)
     var fullMotion = true
     var sparksOn = true
+    /** Tỉ lệ hiệu ứng theo cỡ phím: 1 khi màn hình dọc, nhỏ hơn khi xoay ngang (phím thấp hơn). */
+    var scale = 1f
 
     // ---- giọt kính ----
     var lensX = 0f; private set
@@ -42,13 +44,15 @@ class FxView(context: Context) : View(context) {
     var lensStretch = 0f; private set
     private var lensHeld = false
     private var lensChangedAt = 0L
-    val lensRadius get() = dp(42f)
+    val lensRadius get() = dp(42f) * scale
     /** 0..1, phóng từ .3 lên 1 bằng lò xo (scale .35s cubic-bezier(.3,1.6,.5,1)). */
     var lensAmount = 0f; private set
 
     // ---- bong bóng phím ----
     private var popupText: String? = null
     private val popupRect = RectF()
+    private val popupKey = RectF()
+    val popupShown get() = popupText != null
 
     private class Spark(val x: Float, val y: Float, val dx: Float, val dy: Float, val size: Float, val start: Long, val dur: Long)
     private val sparks = ArrayList<Spark>()
@@ -84,9 +88,18 @@ class FxView(context: Context) : View(context) {
         if (down) {
             if (!lensHeld) { lensX = x; lensY = y; lensHeld = true; lensChangedAt = SystemClock.uptimeMillis() }
             val dx = x - lensX; val dy = y - lensY
-            lensStretch = min(hypot(dx, dy) / dp(30f), .45f)
-            if (hypot(dx, dy) > .5f) lensAngle = atan2(dy, dx)
+            // kéo giãn theo tốc độ nhưng làm mượt và giới hạn, để vuốt nhanh không bị méo dài
+            val target = min(hypot(dx, dy) / dp(40f), .3f)
+            lensStretch += (target - lensStretch) * .35f
+            if (hypot(dx, dy) > dp(1f)) lensAngle = atan2(dy, dx)
             lensX = x; lensY = y
+            // ngón tay rời phím vừa bấm → bỏ bong bóng chữ (tránh "q" nằm lại khi kéo sang phím khác)
+            if (popupText != null && !popupKey.isEmpty) {
+                val m = dp(6f)
+                if (x < popupKey.left - m || x > popupKey.right + m || y < popupKey.top - m || y > popupKey.bottom + m) {
+                    popupText = null
+                }
+            }
         } else if (lensHeld) {
             lensHeld = false; lensChangedAt = SystemClock.uptimeMillis()
         }
@@ -96,9 +109,12 @@ class FxView(context: Context) : View(context) {
     fun showPopup(key: RectF?, label: String?) {
         popupText = label
         if (key != null && label != null) {
-            val w = dp(52f); val h = dp(64f)
-            popupRect.set(key.centerX() - w / 2, key.top - dp(70f), key.centerX() + w / 2, key.top - dp(70f) + h)
-        }
+            val s = .35f + .65f * scale            // bong bóng thu ít hơn giọt kính để chữ vẫn dễ đọc
+            val w = dp(52f) * s; val h = dp(64f) * s
+            val top = key.top - dp(70f) * s
+            popupRect.set(key.centerX() - w / 2, top, key.centerX() + w / 2, top + h)
+            popupKey.set(key)
+        } else popupKey.setEmpty()
         invalidate()
     }
 
@@ -107,7 +123,7 @@ class FxView(context: Context) : View(context) {
         val now = SystemClock.uptimeMillis()
         repeat(7) {
             val a = Random.nextFloat() * 2 * PI.toFloat()
-            val dist = dp(24f + Random.nextFloat() * 30f)
+            val dist = dp(24f + Random.nextFloat() * 30f) * scale
             sparks += Spark(cx, cy, cos(a) * dist, sin(a) * dist - dp(12f), .4f + Random.nextFloat() * .8f, now, 450L + Random.nextLong(250))
         }
         postInvalidateOnAnimation()
@@ -200,7 +216,7 @@ class FxView(context: Context) : View(context) {
             paint.clearShadowLayer()
             stroke.strokeWidth = dp(1f); stroke.color = Color.argb(140, 255, 255, 255)
             c.drawRoundRect(popupRect, dp(14f), dp(14f), stroke)
-            text.textSize = dp(30f)
+            text.textSize = dp(30f) * (.35f + .65f * scale)
             c.drawText(label, popupRect.centerX(), popupRect.centerY() - (text.descent() + text.ascent()) / 2, text)
         }
 

@@ -134,8 +134,26 @@ class KeyboardSmokeTest {
         for (pn in listOf(KeysView.Panel.STICKER, KeysView.Panel.EMOJI, KeysView.Panel.CLIP)) {
             keys.setPanel(pn); layout(panel, w = (711 * dp).toInt(), screenH = (320 * dp).toInt()); draw(panel)
         }
+        // hiệu ứng thu nhỏ theo phím ngang
+        assertTrue(panel.fx.lensRadius < 42 * dp * .8f)
         keys.stickerThumbs = List(30) { KeysView.Thumb(Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888), null) }
         keys.setPanel(KeysView.Panel.STICKER); draw(panel)
+    }
+
+    /** Bong bóng chữ biến mất khi ngón tay kéo khỏi phím vừa bấm. */
+    @Test fun popupHidesWhenFingerLeavesKey() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val fx = FxView(ctx)
+        fx.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        fx.layout(0, 0, 1080, 800)
+        val key = android.graphics.RectF(100f, 400f, 200f, 500f)
+        fx.finger(150f, 450f, true)
+        fx.showPopup(key, "q")
+        fx.finger(160f, 455f, true)
+        assertTrue(fx.popupShown)
+        fx.finger(600f, 450f, true)
+        assertTrue(!fx.popupShown)
+        draw(fx)
     }
 
     @Test fun allThemesDraw() {
