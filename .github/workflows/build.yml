@@ -49,6 +49,15 @@ jobs:
             echo "::warning::Chưa có khoá ký riêng, APK build thử dùng khoá debug tạm"
           fi
 
+      # Robolectric tải thư viện Android (~150MB) từ Maven khi chạy test; lưu đệm để khỏi tải lại
+      # (đã gặp lỗi tải hỏng giữa chừng làm test thất bại dù code không sai).
+      - name: Cache Robolectric
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: robolectric-
+
       - name: Unit test Telex/VNI
         run: ./gradlew --no-daemon testDebugUnitTest
 
