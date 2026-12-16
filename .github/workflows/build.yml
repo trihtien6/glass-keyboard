@@ -61,14 +61,15 @@ jobs:
           path: app/build/reports/tests/
           if-no-files-found: ignore
 
-      # Lần đầu: đưa gradle wrapper vừa tạo vào repo để build ở máy cũng dùng ./gradlew
+      # Lần đầu: đưa gradle wrapper vừa tạo vào repo. Push bằng GITHUB_TOKEN không chạy lại workflow,
+      # nên không cần [skip ci] (chữ này còn làm tag trỏ vào commit đó không được build).
       - name: Commit gradle wrapper
         if: steps.wrapper.outputs.created == 'true' && github.ref == 'refs/heads/main'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add gradlew gradlew.bat gradle/wrapper
-          git commit -m "Thêm Gradle wrapper 8.13 [skip ci]"
+          git commit -m "Thêm Gradle wrapper 8.13"
           git push
 
       - name: Create Release
