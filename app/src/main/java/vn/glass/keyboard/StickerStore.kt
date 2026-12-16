@@ -132,6 +132,39 @@ object StickerStore {
 
     // ---------------- GIF động cho sticker tự vẽ ----------------
 
+    /** Thời gian một khung (1/100 giây) cho cả vòng chuyển động. */
+    private fun frameDelay(a: Stickers.Anim, frames: Int): Int {
+        val loopCs = when (a) {
+            Stickers.Anim.WOB, Stickers.Anim.FLOAT -> 260
+            Stickers.Anim.WAVE -> 140
+            Stickers.Anim.BOUNCE -> 100
+            Stickers.Anim.SHAKE -> 64
+            Stickers.Anim.PULSE -> 120
+        }
+        return (loopCs / frames).coerceAtLeast(2)
+    }
+
+    /** Biến đổi khung hình ở thời điểm t ∈ [0,1) — giống CSS trong docs/stickers-preview.html. */
+    fun applyAnim(c: Canvas, a: Stickers.Anim, t: Float) {
+        val wave = cos(2 * PI * t).toFloat()            // 1 → -1 → 1
+        val sinW = kotlin.math.sin(2 * PI * t).toFloat()
+        when (a) {
+            Stickers.Anim.WOB -> { c.translate(0f, -4f * (1 - wave) / 2); c.rotate(-4f * wave, 60f, 108f) }
+            Stickers.Anim.WAVE -> c.rotate(-7f * wave, 60f, 108f)
+            Stickers.Anim.BOUNCE -> {
+                val up = (1 - wave) / 2                          // 0 ở đáy, 1 ở đỉnh
+                c.translate(0f, -8f * up)
+                c.scale(1f + .04f * (1 - up), 1f - .06f * (1 - up), 60f, 104f)
+            }
+            Stickers.Anim.SHAKE -> { c.translate(3f * sinW, 0f); c.rotate(2f * sinW, 60f, 100f) }
+            Stickers.Anim.PULSE -> { val s = 1f + .08f * (1 - wave) / 2; c.scale(s, s, 60f, 64f) }
+            Stickers.Anim.FLOAT -> {
+                val up = (1 - wave) / 2
+                c.translate(0f, -3f * up); c.scale(1f + .02f * up, 1f - .02f * up, 60f, 104f)
+            }
+        }
+    }
+
     /**
      * Sticker tự vẽ dạng GIF: lắc lư như CSS `wob` của demo
      * (2.6s: xoay -4° ↔ 4°, nhún lên 4px, tâm xoay 50% 90%).
@@ -142,25 +175,22 @@ object StickerStore {
         if (f.exists() && f.length() > 0) return f
         synchronized(this) {
             if (f.exists() && f.length() > 0) return f
-            val frames = 16
+            val frames = 16   // 16 khung cho mọi kiểu chuyển động
             val enc = GifEncoder(size, size)
             val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val px = IntArray(size * size)
             val c = Canvas(bmp)
+            val st = Stickers.ALL[i]
             for (k in 0 until frames) {
                 val t = k / frames.toFloat()
-                val wave = cos(2 * PI * t).toFloat()        // 1 → -1 → 1
-                val angle = -4f * wave
-                val ty = -4f * (1 - wave) / 2
                 bmp.eraseColor(0)
                 c.save()
                 c.scale(size / 120f, size / 120f)
-                c.translate(0f, ty)
-                c.rotate(angle, 60f, 108f)
-                Stickers.draw(c, Stickers.ALL[i])
+                applyAnim(c, st.anim, t)
+                Stickers.draw(c, st)
                 c.restore()
                 bmp.getPixels(px, 0, size, 0, 0, size, size)
-                enc.addFrame(px, 16)                        // 16 khung × 0.16s ≈ 2.6s
+                enc.addFrame(px, frameDelay(st.anim, frames))
             }
             bmp.recycle()
             val tmp = File(dir, f.name + ".tmp")

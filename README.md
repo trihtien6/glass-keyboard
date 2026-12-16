@@ -29,7 +29,7 @@ Giao diện, chuyển động và cách dùng theo bản demo web trong [`docs/d
 | Bố cục | Chữ / số / ký hiệu, Shift (bấm 2 lần = Caps), giữ ⌫ để xoá liên tục, Enter đổi nhãn theo ô nhập (Gửi / Tìm / Xong / Tiếp / Đi). Tự viết hoa đầu câu. |
 | Sticker & Emoji | Hàng dưới: ABC / Emoji / Sticker / ⌫. Sticker gửi bằng Commit Content API (PNG qua FileProvider); app không hỗ trợ thì chép ảnh vào bộ nhớ tạm và báo Toast. 8 nhân vật tự vẽ, vẽ lại từ SVG của demo. |
 | Theme | 7 theme: Tím đêm, Hoàng hôn, Đại dương, Rừng xanh, Kẹo hồng, Sáng (chữ tối), Đen tuyền. Chọn trong app. |
-| Sticker GIF | 8 sticker tự vẽ được gửi dạng **GIF động** (lắc lư như demo), mã hoá ngay trong máy (`GifEncoder.kt`). App không nhận GIF thì gửi PNG. |
+| Sticker GIF | 24 sticker tự vẽ gửi dạng **GIF động**: 8 mặt tròn của demo + bộ **Bao** (bánh bao) và **Mướp** (mèo mướp), mỗi nhân vật 8 cảm xúc, mỗi cảm xúc một kiểu chuyển động (vẫy, nảy, rung, phập phồng, bồng bềnh). Mã hoá GIF ngay trong máy (`GifEncoder.kt`); app không nhận GIF thì gửi PNG. Xem trước: `docs/stickers-preview.html`. Hình được sinh từ `tools/sticker_art.py`. |
 | Sticker của tôi | Thêm ảnh PNG/GIF/WebP/JPG từ máy, hoặc **nhập cả bộ sticker trong file .zip** (tối đa 1000 ảnh, mỗi ảnh ≤ 12 MB). Lưu trong bộ nhớ riêng của app, xoá được trong cài đặt. |
 | Bộ nhớ tạm (📋) | Khay chứa chữ và ảnh vừa sao chép (vd. "Sao chép hình ảnh" trong Chrome). **Chạm để dán thẳng vào ô chat** (ảnh gửi bằng Commit Content API), nhấn giữ ảnh để lưu thành sticker, nhấn giữ chữ để xoá. Chỉ giữ trong RAM khi bàn phím chạy, bỏ qua nội dung đánh dấu nhạy cảm (mật khẩu), tắt được trong cài đặt. |
 | Kính lỏng | 3 mức **Thật / Tự nhiên / Mềm**. Android 13+: AGSL RuntimeShader khúc xạ theo SDF ở mép phím + giọt kính theo ngón tay, có tán sắc. Android 12: chỉ làm mờ (RenderEffect). Cũ hơn: nền trong suốt đơn giản. Tuỳ chọn thử nghiệm làm mờ app phía sau (cross-window blur). |
@@ -69,6 +69,7 @@ GitHub Actions (`.github/workflows/build.yml`): mỗi lần push chạy test + b
 | `GlassEffect.kt` | Shader AGSL + bản đồ khúc xạ mép phím |
 | `Stickers.kt` | Vẽ 8 sticker từ path SVG, xuất PNG |
 | `StickerStore.kt` | Kho sticker: GIF động của sticker tự vẽ, sticker của bạn, nhập ZIP |
+| `StickerArt.kt`, `Svg.kt` | Bộ Bao & Mướp (tự sinh bởi `tools/sticker_art.py`) và hàm vẽ SVG lên Canvas |
 | `GifEncoder.kt` | Mã hoá GIF động (LZW), có test giải mã lại bằng ImageIO |
 | `ClipHistory.kt` | Lịch sử bộ nhớ tạm (chữ + ảnh) |
 | `Themes.kt` | Danh sách theme |

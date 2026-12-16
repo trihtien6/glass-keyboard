@@ -702,7 +702,11 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             textPaint.textSize = dp(14f); textPaint.color = ink; textPaint.alpha = (alpha * .75f).toInt()
             val msg = if (panel == Panel.CLIP) "Chưa có gì. Sao chép chữ hoặc ảnh rồi mở lại khay này."
             else "Chưa có sticker. Thêm trong app cài đặt."
-            c.drawText(msg, trayRect.centerX(), trayRect.centerY() + trayScroll, textPaint)
+            // tự xuống dòng cho vừa khay (trước đây chữ dài bị tràn ra hai bên)
+            val lines = wrap(msg, trayRect.width() - dp(32f), 3)
+            var y = trayRect.centerY() + trayScroll - (lines.size - 1) * textPaint.fontSpacing / 2 -
+                (textPaint.descent() + textPaint.ascent()) / 2
+            for (ln in lines) { c.drawText(ln, trayRect.centerX(), y, textPaint); y += textPaint.fontSpacing }
         }
         c.restore()
         return anim

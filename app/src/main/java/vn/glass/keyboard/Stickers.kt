@@ -19,9 +19,20 @@ import java.io.FileOutputStream
  * vẽ lại bằng Canvas và xuất ra PNG để gửi qua Commit Content API.
  */
 object Stickers {
-    data class Sticker(val c1: Int, val c2: Int, val type: String, val label: String)
+    /** Kiểu chuyển động khi xuất GIF (xem StickerStore.builtinGif). */
+    enum class Anim { WOB, WAVE, BOUNCE, SHAKE, PULSE, FLOAT }
 
-    val ALL = listOf(
+    class Sticker(
+        val c1: Int, val c2: Int, val type: String, val label: String,
+        val anim: Anim = Anim.WOB,
+        /** Vẽ thân + mặt (hệ toạ độ 120×120); null = kiểu mặt tròn của demo. */
+        val art: ((Canvas) -> Unit)? = null,
+    )
+
+    /** 8 sticker mặt tròn của demo + bộ Bao & Mướp (StickerArt). */
+    val ALL: List<Sticker> by lazy { DEMO + StickerArt.ALL }
+
+    private val DEMO = listOf(
         Sticker(0xFFFFB347.toInt(), 0xFFFF7A1A.toInt(), "happy", "Chào!"),
         Sticker(0xFF7EE0FF.toInt(), 0xFF2FA8FF.toInt(), "love", "Yêu"),
         Sticker(0xFFC3A6FF.toInt(), 0xFF7B5CFF.toInt(), "wink", "Ok nha"),
@@ -35,9 +46,11 @@ object Stickers {
     private const val INK = 0xFF2A1A3A.toInt()
     private val cache = HashMap<Int, Bitmap>()
 
+    @Synchronized private fun cached(key: Int, make: () -> Bitmap): Bitmap = cache.getOrPut(key, make)
+
     private fun p(d: String): Path = PathParser.createPathFromPathData(d)
 
-    fun bitmap(i: Int, size: Int = 360): Bitmap = cache.getOrPut(i * 10000 + size) {
+    fun bitmap(i: Int, size: Int = 360): Bitmap = cached(i * 10000 + size) {
         val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         c.scale(size / 120f, size / 120f)
@@ -56,6 +69,8 @@ object Stickers {
     }
 
     fun draw(c: Canvas, s: Sticker) {
+        val art = s.art
+        if (art != null) { art(c); drawLabel(c, s); return }
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
@@ -117,7 +132,12 @@ object Stickers {
             "laugh" -> c.drawPath(p("M46 70q14 18 28 0z"), fill)
             else -> c.drawPath(p("M48 70q12 12 24 0"), stroke)
         }
-        // Nhãn chữ trên nền trắng, nghiêng -6°
+        drawLabel(c, s)
+    }
+
+    /** Nhãn chữ trên nền trắng, nghiêng -6° (giống demo). */
+    private fun drawLabel(c: Canvas, s: Sticker) {
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         c.save(); c.rotate(-6f, 60f, 104f)
         val w = s.label.length * 10.4f + 16f
         fill.color = Color.WHITE

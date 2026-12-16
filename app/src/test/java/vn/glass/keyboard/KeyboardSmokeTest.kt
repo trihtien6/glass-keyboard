@@ -117,6 +117,15 @@ class KeyboardSmokeTest {
         val head = f.readBytes().copyOfRange(0, 6).toString(Charsets.US_ASCII)
         assertEquals("GIF89a", head)
         assertEquals(Stickers.ALL.size, StickerStore.items(ctx).size - StickerStore.mine(ctx).size)
+        assertEquals(24, Stickers.ALL.size)   // 8 mặt tròn + 8 Bao + 8 Mướp
+        // mỗi kiểu chuyển động đều xuất được GIF
+        for (a in Stickers.Anim.values()) {
+            val i = Stickers.ALL.indexOfFirst { it.anim == a }
+            assertTrue("thiếu sticker kiểu $a", i >= 0)
+            val g = StickerStore.builtinGif(ctx, i, 48)
+            assertEquals("GIF89a", g.readBytes().copyOfRange(0, 6).toString(Charsets.US_ASCII))
+        }
+        assertEquals(Stickers.ALL.size, Stickers.ALL.map { it.type }.toSet().size) // tên file không trùng
     }
 
     @Test fun clipboardHistoryKeepsTextNewestFirst() {
