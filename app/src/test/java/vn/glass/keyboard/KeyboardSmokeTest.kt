@@ -354,6 +354,25 @@ class KeyboardSmokeTest {
         assertEquals(listOf("DEL", "delw1", "delw2", "delend"), typed)
     }
 
+    /** Mọi mức "Chiều cao phím" đều vừa màn hình và phím cao dần theo mức. */
+    @Test fun keyHeightSetting() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = Prefs(ctx)
+        var lastRow = 0f
+        try {
+            for (i in Prefs.KEY_HEIGHTS.indices) {
+                prefs.keyHeight = i
+                val panel = KeyboardPanel(ctx, actions)
+                panel.applySettings(prefs)
+                layout(panel)       // kiểm tra luôn tổng chiều cao bàn phím
+                val rowH = panel.keys.keyRects()[0].height()
+                assertTrue("mức $i: phím cao ${rowH}px, mức trước ${lastRow}px", rowH > lastRow)
+                lastRow = rowH
+                draw(panel)
+            }
+        } finally { prefs.keyHeight = 2 }
+    }
+
     @Test fun allThemesDraw() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val prefs = Prefs(ctx)

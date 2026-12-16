@@ -89,6 +89,19 @@ class KeysView(context: Context, private val host: Host) : View(context) {
     /** true khi đang dùng bố cục gọn cho màn hình ngang. */
     var compact = false; private set
 
+    /** Hệ số chiều cao phím (cài đặt "Chiều cao phím"); chỉ giãn hàng phím, không đổi bề ngang. */
+    var heightScale = 1f
+        set(v) {
+            if (v == field) return
+            field = v
+            applyMetrics(compact)
+            if (width > 0) { layoutBar(); layoutKeys() }
+            requestLayout(); invalidate()
+        }
+
+    /** Mã phím vừa chạm (để chọn tiếng bấm phù hợp); null với khay/thanh gợi ý. */
+    var pressedCode: String? = null
+
     private fun applyMetrics(c: Boolean) {
         compact = c
         if (c) {
@@ -101,6 +114,13 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             rowH = dp(46f); rowGap = dp(9f); bodyH = dp(216f)
             maxKey = dp(42f); keyRadius = dp(14f)
             tbH = dp(42f); trayH = dp(168f)
+        }
+        if (heightScale != 1f) {
+            // máy ngang ít chỗ: chỉ cho giãn một nửa
+            val s = if (c) 1f + (heightScale - 1f) / 2 else heightScale
+            rowH *= s; rowGap *= s
+            if (c) { bodyH = rowH * 4 + rowGap * 3 + dp(4f); trayH = bodyH - tbH - dp(6f) }
+            else { bodyH = dp(216f) * s; trayH = dp(168f) * s }
         }
     }
 
@@ -756,7 +776,9 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         if (k.ripples.size > 4) k.ripples.removeAt(0)
         host.onFinger(x, y, true)
         val isChar = !k.fn && !k.space && k.code.length <= 2
+        pressedCode = k.code
         host.onKeyPressed(k.rect, if (isChar) k.label else null, isChar)
+        pressedCode = null
         // chỉ đúng phím cách (các nút Emoji/Sticker/Bộ nhớ dưới khay cũng là "phím rộng" nhưng không được bắt)
         if (k.code == "SPACE" && spaceKey == null) {
             // phím cách: gõ khi nhấc tay; giữ 0,35s hoặc vuốt ngang thì thành bàn rê con trỏ

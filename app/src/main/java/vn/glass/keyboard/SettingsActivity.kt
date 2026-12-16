@@ -169,7 +169,21 @@ class SettingsActivity : Activity() {
         // --- Tuỳ chọn ---
         val opts = card(col, "Âm thanh, rung, hiệu ứng")
         opts.addView(switch("Âm thanh khi gõ", prefs.sound) { prefs.sound = it })
+        val soundRow = row()
+        fun fillSound() {
+            soundRow.removeAllViews()
+            soundRow.addView(text("Âm lượng:", 14, alpha = .7f))
+            Prefs.SOUND_LEVEL_NAMES.forEachIndexed { i, n -> soundRow.addView(pill(n, prefs.soundLevel == i) { prefs.soundLevel = i; fillSound() }) }
+        }
+        fillSound(); opts.addView(soundRow)
         opts.addView(switch("Rung phản hồi", prefs.vibrate) { prefs.vibrate = it })
+        val hRow = row()
+        fun fillHeight() {
+            hRow.removeAllViews()
+            hRow.addView(text("Chiều cao phím:", 14, alpha = .7f))
+            Prefs.KEY_HEIGHT_NAMES.forEachIndexed { i, n -> hRow.addView(pill(n, prefs.keyHeight == i) { prefs.keyHeight = i; fillHeight() }) }
+        }
+        fillHeight(); opts.addView(hRow)
         opts.addView(switch("Tia sáng khi gõ", prefs.sparks) { prefs.sparks = it })
         opts.addView(switch("Chuyển động đầy đủ (tắt để tiết kiệm pin)", prefs.fullMotion) { prefs.fullMotion = it })
         opts.addView(switch("Làm mờ app phía sau (thử nghiệm, Android 12+)", prefs.blurBehind) { prefs.blurBehind = it })

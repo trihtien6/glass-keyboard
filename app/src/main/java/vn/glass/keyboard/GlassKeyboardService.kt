@@ -676,7 +676,16 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
                 view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
             }
         }
-        if (prefs.sound) audio?.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, -1f)
+        if (prefs.sound) {
+            // tiếng riêng cho xoá / cách / Enter như bàn phím hệ thống
+            val fx = when ((view as? KeysView)?.pressedCode) {
+                "DEL" -> AudioManager.FX_KEYPRESS_DELETE
+                "SPACE" -> AudioManager.FX_KEYPRESS_SPACEBAR
+                "ENTER" -> AudioManager.FX_KEYPRESS_RETURN
+                else -> AudioManager.FX_KEYPRESS_STANDARD
+            }
+            audio?.playSoundEffect(fx, Prefs.SOUND_LEVELS[prefs.soundLevel.coerceIn(0, Prefs.SOUND_LEVELS.size - 1)])
+        }
     }
 
     /** Thử làm mờ app phía sau (cross-window blur, API 31+). Máy không hỗ trợ thì bỏ qua. */

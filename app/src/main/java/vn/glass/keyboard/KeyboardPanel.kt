@@ -91,6 +91,7 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
         wallpaper.theme = theme
         keys.fullMotion = fullMotion
         keys.vietnamese = prefs.vietnamese
+        keys.heightScale = Prefs.KEY_HEIGHTS[prefs.keyHeight.coerceIn(0, Prefs.KEY_HEIGHTS.size - 1)]
         fx.fullMotion = fullMotion
         fx.sparksOn = prefs.sparks
         wallpaper.tint = mode.tint

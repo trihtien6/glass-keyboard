@@ -17,6 +17,14 @@ class Prefs(context: Context) {
     var vietnamese: Boolean
         get() = sp.getBoolean(K_VN, true)
         set(v) = sp.edit().putBoolean(K_VN, v).apply()
+    /** Âm lượng tiếng bấm phím: 0 nhỏ, 1 vừa, 2 to. */
+    var soundLevel: Int
+        get() = sp.getInt("sound_level", 1)
+        set(v) = sp.edit().putInt("sound_level", v).apply()
+    /** Chiều cao phím: chỉ số trong [KEY_HEIGHTS] (2 = mặc định). */
+    var keyHeight: Int
+        get() = sp.getInt("key_height", 2)
+        set(v) = sp.edit().putInt("key_height", v).apply()
     var sound: Boolean
         get() = sp.getBoolean(K_SOUND, false)
         set(v) = sp.edit().putBoolean(K_SOUND, v).apply()
@@ -69,6 +77,10 @@ class Prefs(context: Context) {
 
     companion object {
         const val K_GLASS = "glass"; const val K_VNI = "vni"; const val K_VN = "vn"
+        val KEY_HEIGHTS = floatArrayOf(.84f, .92f, 1f, 1.08f, 1.16f)
+        val KEY_HEIGHT_NAMES = listOf("Thấp", "Hơi thấp", "Vừa", "Hơi cao", "Cao")
+        val SOUND_LEVELS = floatArrayOf(.15f, .45f, .9f)
+        val SOUND_LEVEL_NAMES = listOf("Nhỏ", "Vừa", "To")
         const val K_SOUND = "sound"; const val K_VIB = "vibrate"; const val K_SPARKS = "sparks"
         const val K_MOTION = "motion"; const val K_BEHIND = "blur_behind"; const val K_LEARN = "learn"
         const val K_WALL = "wallpaper"; const val K_WALL_STAMP = "wallpaper_stamp"
