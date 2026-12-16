@@ -138,7 +138,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         set(v) { field = v; invalidate() }
     /** Nhóm emoji (tab) và emoji của nhóm đang chọn. */
     var emojiTabs: List<String> = emptyList()
-        set(v) { field = v; if (width > 0 && panel == Panel.EMOJI) layoutTabs(); invalidate() }
+        set(v) { field = v; if (width > 0 && panel == Panel.EMOJI) layoutKeys(); invalidate() }   // dựng lại vùng tab + khay
     var emojiTab = 0
         set(v) { field = v; invalidate() }
     var emojis: List<String> = Stickers.EMOJI
