@@ -67,6 +67,12 @@ class WallpaperView(context: Context) : View(context) {
         postInvalidateOnAnimation()
     }
 
+    /** Nền chỉ cao bằng phần phím (xem FxView.onMeasure) — không tự giãn ra cả màn hình. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else 0
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), h)
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         basePaint.shader = LinearGradient(
             0f, 0f, w * .34f, h.toFloat(),

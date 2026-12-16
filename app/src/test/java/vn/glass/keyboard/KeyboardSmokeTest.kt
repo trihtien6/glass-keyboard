@@ -31,9 +31,23 @@ class KeyboardSmokeTest {
         override fun onFeedback(view: View) {}
     }
 
-    private fun layout(v: View, w: Int = 1080) {
-        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+    /** Đo như cửa sổ bàn phím thật: rộng cố định, cao tối đa cả màn hình (AT_MOST). */
+    private fun layout(v: View, w: Int = 1080, screenH: Int = 2400) {
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.AT_MOST))
         v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        assertKeyboardHeight(v)
+    }
+
+    /** Bàn phím ~24dp dải trong suốt + ~280dp phím; không được chiếm cả màn hình (lỗi "che tầm nhìn"). */
+    private fun assertKeyboardHeight(v: View) {
+        val dp = v.resources.displayMetrics.density
+        val hDp = v.measuredHeight / dp
+        assertTrue("bàn phím cao ${hDp}dp", hDp in 250f..380f)
+        if (v is KeyboardPanel) {
+            assertEquals(v.keys.measuredHeight, v.wallpaper.height)
+            assertEquals(v.keys.measuredHeight, v.sheet.height)
+            assertEquals(v.height, v.fx.height)
+        }
     }
 
     private fun draw(v: View) {
@@ -53,7 +67,6 @@ class KeyboardSmokeTest {
         val panel = KeyboardPanel(ctx, actions)
         panel.applySettings(Prefs(ctx))
         layout(panel)
-        assertTrue("bàn phím phải có chiều cao", panel.height > 200)
         draw(panel)
 
         val keys = panel.keys

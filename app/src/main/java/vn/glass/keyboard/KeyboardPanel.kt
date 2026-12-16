@@ -85,6 +85,21 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
         updateWallpaperEffect()
     }
 
+    /**
+     * Chiều cao bàn phím = dải trong suốt + chiều cao phím. Android đưa vào AT_MOST cả màn hình;
+     * nếu để các lớp MATCH_PARENT tự đo thì bàn phím phình ra che hết app.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val ws = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
+        keys.measure(ws, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        val kh = keys.measuredHeight
+        sheet.measure(ws, MeasureSpec.makeMeasureSpec(kh, MeasureSpec.EXACTLY))
+        val total = topExtra + kh
+        fx.measure(ws, MeasureSpec.makeMeasureSpec(total, MeasureSpec.EXACTLY))
+        setMeasuredDimension(width, total)
+    }
+
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         fx.panelRect.set(0f, sheet.top.toFloat(), width.toFloat(), sheet.bottom.toFloat())

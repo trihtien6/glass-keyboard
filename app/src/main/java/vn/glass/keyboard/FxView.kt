@@ -70,6 +70,15 @@ class FxView(context: Context) : View(context) {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
+    /**
+     * Lớp phủ không được tự đòi chiều cao: Android cho cửa sổ bàn phím tối đa cả màn hình (AT_MOST),
+     * nếu lấy hết thì bàn phím che toàn bộ app. Trả 0, FrameLayout cha sẽ đo lại đúng bằng chiều cao phím.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else 0
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), h)
+    }
+
     fun finger(x: Float, y: Float, down: Boolean) {
         if (!fullMotion) { lensHeld = false; return }
         if (down) {
