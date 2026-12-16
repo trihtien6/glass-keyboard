@@ -117,11 +117,6 @@ class KeysView(context: Context, private val host: Host) : View(context) {
     private val repeatHandler = Handler(Looper.getMainLooper())
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
-    init {
-        setLayerType(LAYER_TYPE_HARDWARE, null)
-        buildKeys()
-    }
-
     // =================== bố cục ===================
 
     private val ABC = listOf(
@@ -638,5 +633,12 @@ class KeysView(context: Context, private val host: Host) : View(context) {
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         repeatHandler.removeCallbacksAndMessages(null)
+    }
+
+    // Kotlin khởi tạo thuộc tính theo thứ tự khai báo: khối init phải nằm SAU mọi thuộc tính
+    // (ABC/NUM/SYM, rows...), nếu không buildKeys() gặp null và bàn phím crash khi mở.
+    init {
+        setLayerType(LAYER_TYPE_HARDWARE, null)
+        buildKeys()
     }
 }
