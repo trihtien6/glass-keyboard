@@ -204,7 +204,7 @@ class KeyboardSmokeTest {
         draw(panel)                                        // phím mờ, phím cách hiện ◀ ▶
         ev(MotionEvent.ACTION_MOVE, x0 + 20 * dp + 46 * dp, 60)
         assertEquals(5, cursor)
-        ev(MotionEvent.ACTION_MOVE, x0 + 20 * dp + 10 * dp, 90)
+        ev(MotionEvent.ACTION_MOVE, x0 + 28 * dp, 90)               // lùi 37dp ≈ 4 ký tự
         assertEquals(1, cursor)                            // vuốt ngược lại thì lùi
         ev(MotionEvent.ACTION_UP, x0 + 30 * dp, 120)
         assertTrue(!keys.cursorMode)
