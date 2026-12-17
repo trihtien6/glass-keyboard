@@ -103,6 +103,7 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         val noLearning = (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
         allowLearning = prefs.learnWords && !isPassword && !noLearning
         val p = panel ?: return
+        p.keys.passwordField = isPassword
         p.applySettings(prefs)
         p.keys.enterLabel = enterLabel(info)
         p.keys.suggestions = emptyList()

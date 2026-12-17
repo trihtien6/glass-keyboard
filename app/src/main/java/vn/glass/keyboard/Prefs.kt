@@ -17,6 +17,23 @@ class Prefs(context: Context) {
     var vietnamese: Boolean
         get() = sp.getBoolean(K_VN, true)
         set(v) = sp.edit().putBoolean(K_VN, v).apply()
+    // ---- tuỳ chọn phím (giống mục "Lựa chọn ưu tiên → Phím" của Gboard) ----
+    var numberRow: Boolean
+        get() = sp.getBoolean("number_row", false)
+        set(v) = sp.edit().putBoolean("number_row", v).apply()
+    var numberRowPassword: Boolean
+        get() = sp.getBoolean("number_row_pw", true)
+        set(v) = sp.edit().putBoolean("number_row_pw", v).apply()
+    var emojiKey: Boolean
+        get() = sp.getBoolean("emoji_key", false)
+        set(v) = sp.edit().putBoolean("emoji_key", v).apply()
+    var commaKey: Boolean
+        get() = sp.getBoolean("comma_key", true)
+        set(v) = sp.edit().putBoolean("comma_key", v).apply()
+    var periodKey: Boolean
+        get() = sp.getBoolean("period_key", true)
+        set(v) = sp.edit().putBoolean("period_key", v).apply()
+
     /** Âm lượng tiếng bấm phím: 0 nhỏ, 1 vừa, 2 to. */
     var soundLevel: Int
         get() = sp.getInt("sound_level", 1)

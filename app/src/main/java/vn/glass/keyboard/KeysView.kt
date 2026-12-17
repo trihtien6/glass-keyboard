@@ -99,6 +99,25 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             requestLayout(); invalidate()
         }
 
+    /** Tuỳ chọn phím: hàng số, phím emoji, phím phẩy/chấm. */
+    data class KeyOptions(
+        val numberRow: Boolean = false, val numberRowPassword: Boolean = true,
+        val emojiKey: Boolean = false, val comma: Boolean = true, val period: Boolean = true,
+    )
+    var keyOptions = KeyOptions()
+        set(v) { if (v == field) return; field = v; optionsChanged() }
+    /** Ô đang nhập là mật khẩu (để bật "Hàng số cho mật khẩu"). */
+    var passwordField = false
+        set(v) { if (v == field) return; field = v; optionsChanged() }
+    val numberRowShown get() = keyOptions.numberRow || (passwordField && keyOptions.numberRowPassword)
+    private var numRowH = 0f
+
+    private fun optionsChanged() {
+        applyMetrics(compact)
+        buildKeys()
+        requestLayout(); invalidate()
+    }
+
     /** Mã phím vừa chạm (để chọn tiếng bấm phù hợp); null với khay/thanh gợi ý. */
     var pressedCode: String? = null
 
@@ -121,6 +140,12 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             rowH *= s; rowGap *= s
             if (c) { bodyH = rowH * 4 + rowGap * 3 + dp(4f); trayH = bodyH - tbH - dp(6f) }
             else { bodyH = dp(216f) * s; trayH = dp(168f) * s }
+        }
+        numRowH = 0f
+        if (numberRowShown) {
+            // hàng số thấp hơn hàng chữ; khay sticker/emoji cũng cao thêm tương ứng
+            numRowH = rowH * .78f
+            bodyH += numRowH + rowGap; trayH += numRowH + rowGap
         }
     }
 
@@ -292,7 +317,14 @@ class KeysView(context: Context, private val host: Host) : View(context) {
     private fun buildKeys() {
         keys.clear()
         if (panel == Panel.KEYS) {
-            val src = when (layer) { Layer.ABC -> ABC; Layer.NUM -> NUM; Layer.SYM -> SYM }
+            val base = when (layer) { Layer.ABC -> ABC; Layer.NUM -> NUM; Layer.SYM -> SYM }
+            val o = keyOptions
+            var src = base.mapIndexed { i, r ->
+                if (i != base.size - 1) r
+                else r.filter { (it != "," || o.comma) && (it != "." || o.period) }
+                    .let { if (o.emojiKey) listOf(it[0], "EMO") + it.drop(1) else it }
+            }
+            if (layer == Layer.ABC && numberRowShown) src = listOf(NUM[0]) + src
             rows = src.map { r ->
                 r.map { c ->
                     val space = c == "SPACE"
@@ -316,7 +348,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             "SPACE" -> if (vietnamese) "Tiếng Việt" else "English"
             "SHIFT" -> if (caps) "⇪" else "⇧"
             "DEL" -> "⌫"; "NUM" -> "123"; "SYM" -> "#+="; "ABC" -> "ABC"
-            "ENTER" -> enterLabel; "EMO" -> "Emoji"; "STK" -> "Sticker"; "CLIP" -> "Bộ nhớ"
+            "ENTER" -> enterLabel; "EMO" -> if (panel == Panel.KEYS) "☺" else "Emoji"; "STK" -> "Sticker"; "CLIP" -> "Bộ nhớ"
             else -> if (layer == Layer.ABC && up) k.code.uppercase() else k.code
         }
     }
@@ -341,7 +373,16 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         val left = padSide; val right = width - padSide
         if (panel == Panel.KEYS) {
             var y = bodyTop + dp(2f)
-            for (r in rows) { layoutRow(r, left, right, y, rowH, true); y += rowH + rowGap }
+            val extra = if (numRowH > 0f) numRowH + rowGap else 0f
+            if (rows.size == 5) {
+                // hàng số thấp phía trên, 4 hàng chữ như cũ
+                layoutRow(rows[0], left, right, y, numRowH, true); y += numRowH + rowGap
+                for (r in rows.drop(1)) { layoutRow(r, left, right, y, rowH, true); y += rowH + rowGap }
+            } else {
+                // bàn số/ký hiệu: giãn đều 4 hàng cho kín chỗ của hàng số
+                val h = rowH + extra / 4
+                for (r in rows) { layoutRow(r, left, right, y, h, true); y += h + rowGap }
+            }
         } else {
             if (hasTabs) {
                 tabRect.set(left, bodyTop, right, bodyTop + tabH)
@@ -1026,7 +1067,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         c.drawText(label, r.centerX(), r.centerY() - (textPaint.descent() + textPaint.ascent()) / 2, textPaint)
         textPaint.clearShadowLayer()
         // số nhỏ góc phải trên hàng q…p (giữ phím để gõ số), như Gboard
-        if (layer == Layer.ABC && r.width() > dp(24f)) TextOps.TOP_ROW_DIGITS[k.code]?.let { d ->
+        if (layer == Layer.ABC && !numberRowShown && r.width() > dp(24f)) TextOps.TOP_ROW_DIGITS[k.code]?.let { d ->
             val ts = textPaint.textSize
             textPaint.textSize = min(dp(10f), r.height() * .26f)
             textPaint.alpha = (alpha * .55f).toInt()

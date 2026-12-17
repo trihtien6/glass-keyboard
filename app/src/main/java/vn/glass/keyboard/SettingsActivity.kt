@@ -166,6 +166,14 @@ class SettingsActivity : Activity() {
         methodRow = row(); typing.addView(methodRow)
         typing.addView(text("Telex: aa→â aw→ă ee→ê oo→ô ow→ơ uw/w→ư dd→đ; dấu s f r x j, z xoá dấu.\nVNI: 1 sắc 2 huyền 3 hỏi 4 ngã 5 nặng, 6 mũ, 7 móc, 8 trăng, 9 đ, 0 xoá dấu.", 13, alpha = .7f))
 
+        // --- Phím (giống Gboard) ---
+        val keysCard = card(col, "Phím")
+        keysCard.addView(switch("Hàng số — luôn hiện 1…0 phía trên hàng chữ", prefs.numberRow) { prefs.numberRow = it })
+        keysCard.addView(switch("Hàng số cho mật khẩu — tự hiện khi nhập mật khẩu", prefs.numberRowPassword) { prefs.numberRowPassword = it })
+        keysCard.addView(switch("Phím biểu tượng cảm xúc ☺ cạnh phím 123", prefs.emojiKey) { prefs.emojiKey = it })
+        keysCard.addView(switch("Phím dấu phẩy", prefs.commaKey) { prefs.commaKey = it })
+        keysCard.addView(switch("Phím dấu chấm", prefs.periodKey) { prefs.periodKey = it })
+
         // --- Tuỳ chọn ---
         val opts = card(col, "Âm thanh, rung, hiệu ứng")
         opts.addView(switch("Âm thanh khi gõ", prefs.sound) { prefs.sound = it })

@@ -44,7 +44,8 @@ class FxView(context: Context) : View(context) {
     var lensStretch = 0f; private set
     private var lensHeld = false
     private var lensChangedAt = 0L
-    val lensRadius get() = dp(42f) * scale
+    /** Giọt kính dưới ngón tay (trước 42dp, thu nhỏ để không che chữ). */
+    val lensRadius get() = dp(34f) * scale
     /** 0..1, phóng từ .3 lên 1 bằng lò xo (scale .35s cubic-bezier(.3,1.6,.5,1)). */
     var lensAmount = 0f; private set
 

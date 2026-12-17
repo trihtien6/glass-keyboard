@@ -1,8 +1,5 @@
 package vn.glass.keyboard
 
-import android.animation.Keyframe
-import android.animation.ObjectAnimator
-import android.animation.PropertyValuesHolder
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Outline
@@ -91,6 +88,7 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
         wallpaper.theme = theme
         keys.fullMotion = fullMotion
         keys.vietnamese = prefs.vietnamese
+        keys.keyOptions = KeysView.KeyOptions(prefs.numberRow, prefs.numberRowPassword, prefs.emojiKey, prefs.commaKey, prefs.periodKey)
         keys.heightScale = Prefs.KEY_HEIGHTS[prefs.keyHeight.coerceIn(0, Prefs.KEY_HEIGHTS.size - 1)]
         fx.fullMotion = fullMotion
         fx.sparksOn = prefs.sparks
@@ -174,15 +172,6 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
     }
 
     /** Rung nhẹ như thạch: scale(1.006,.985) → (.998,1.006) → 1 trong 320ms. */
-    private fun jelly() {
-        if (!fullMotion) return
-        sheet.pivotX = sheet.width / 2f; sheet.pivotY = sheet.height.toFloat()
-        val sx = PropertyValuesHolder.ofKeyframe(View.SCALE_X,
-            Keyframe.ofFloat(0f, 1f), Keyframe.ofFloat(.33f, 1.006f), Keyframe.ofFloat(.66f, .998f), Keyframe.ofFloat(1f, 1f))
-        val sy = PropertyValuesHolder.ofKeyframe(View.SCALE_Y,
-            Keyframe.ofFloat(0f, 1f), Keyframe.ofFloat(.33f, .985f), Keyframe.ofFloat(.66f, 1.006f), Keyframe.ofFloat(1f, 1f))
-        ObjectAnimator.ofPropertyValuesHolder(sheet, sx, sy).setDuration(320).start()
-    }
 
     // ---------------- KeysView.Host ----------------
 
@@ -206,7 +195,6 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
         val r = RectF(key).apply { offset(0f, oy) }
         fx.showPopup(if (isChar) r else null, if (isChar) label else null)
         fx.burst(r.centerX(), r.centerY())
-        jelly()
         wallpaper.pulse()
         actions.onFeedback(keys)
     }

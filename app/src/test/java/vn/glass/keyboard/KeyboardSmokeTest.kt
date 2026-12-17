@@ -373,6 +373,45 @@ class KeyboardSmokeTest {
         } finally { prefs.keyHeight = 2 }
     }
 
+    /** Hàng số, phím emoji, bỏ phím phẩy/chấm. */
+    @Test fun keyOptions() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val panel = KeyboardPanel(ctx, actions)
+        panel.applySettings(Prefs(ctx))
+        layout(panel)
+        val keys = panel.keys
+        val baseH = keys.measuredHeight
+        val baseCount = keys.keyRects().size
+
+        keys.keyOptions = KeysView.KeyOptions(numberRow = true)
+        layout(panel); draw(panel)
+        assertEquals(baseCount + 10, keys.keyRects().size)
+        assertTrue("hàng số phải làm bàn phím cao hơn", keys.measuredHeight > baseH)
+        val one = keys.keyRects()[0]
+        typed.clear(); tap(keys, one.centerX(), one.centerY())
+        assertEquals(listOf("1"), typed)
+        // bàn số giữ nguyên chiều cao (không nhảy khi đổi lớp)
+        keys.showKeys(KeysView.Layer.NUM); layout(panel)
+        val numH = keys.measuredHeight
+        keys.showKeys(KeysView.Layer.ABC); layout(panel)
+        assertEquals(numH, keys.measuredHeight)
+
+        // ô mật khẩu tự hiện hàng số
+        keys.keyOptions = KeysView.KeyOptions()
+        keys.passwordField = true; layout(panel)
+        assertEquals(baseCount + 10, keys.keyRects().size)
+        keys.passwordField = false; layout(panel)
+        assertEquals(baseCount, keys.keyRects().size)
+
+        // phím emoji thêm 1, bỏ phẩy + chấm bớt 2
+        keys.keyOptions = KeysView.KeyOptions(emojiKey = true, comma = false, period = false)
+        layout(panel); draw(panel)
+        assertEquals(baseCount - 1, keys.keyRects().size)
+        val bottom = keys.keyRects().last { true }.let { last -> keys.keyRects().filter { it.centerY() == last.centerY() } }
+        tap(keys, bottom[1].centerX(), bottom[1].centerY())   // ☺ cạnh 123
+        assertEquals(KeysView.Panel.EMOJI, keys.panel)
+    }
+
     @Test fun allThemesDraw() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val prefs = Prefs(ctx)
