@@ -148,6 +148,19 @@ object VietComposer {
         return sb.toString()
     }
 
+    /**
+     * Bỏ dấu thanh của một chữ cái: 'ử' → 'ư', 'Á' → 'A'. Trả null nếu chữ không có dấu thanh.
+     * Dùng cho phím xoá: xoá bớt dấu trước rồi mới xoá chữ.
+     */
+    fun removeTone(c: Char): Char? {
+        val low = c.lowercaseChar()
+        for ((base, row) in TONE_TABLE) {
+            val i = row.indexOf(low)
+            if (i > 0) return if (c != low) base.uppercaseChar() else base
+        }
+        return null
+    }
+
     /** Bỏ dấu để so khớp gợi ý ("đuong" khớp "đường"). */
     fun strip(s: String): String =
         java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)

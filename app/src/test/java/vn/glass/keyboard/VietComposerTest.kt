@@ -10,6 +10,17 @@ class VietComposerTest {
     private fun telex(raw: String, want: String) = assertEquals(raw, want, VietComposer.compose(raw, TELEX))
     private fun vni(raw: String, want: String) = assertEquals(raw, want, VietComposer.compose(raw, VNI))
 
+    /** Phím xoá bỏ dấu thanh trước: "cử" → "cư" → "c". */
+    @Test fun removeToneForBackspace() {
+        assertEquals('ư', VietComposer.removeTone('ử'))
+        assertEquals('a', VietComposer.removeTone('á'))
+        assertEquals('Ê', VietComposer.removeTone('Ệ'))
+        assertEquals('y', VietComposer.removeTone('ỹ'))
+        assertEquals(null, VietComposer.removeTone('ư'))   // không còn dấu thanh → xoá cả chữ
+        assertEquals(null, VietComposer.removeTone('c'))
+        assertEquals(null, VietComposer.removeTone('đ'))
+    }
+
     @Test fun telexRequiredWords() {
         telex("chaof", "chào"); telex("tooi", "tôi"); telex("ddi", "đi"); telex("hocj", "học")
         telex("vieetj", "việt"); telex("nguwowif", "người"); telex("dduwowcj", "được")

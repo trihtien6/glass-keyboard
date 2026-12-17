@@ -339,7 +339,17 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
                 } else {
                     val sel = ic.getSelectedText(0)
                     if (!sel.isNullOrEmpty()) ic.commitText("", 1)
-                    else sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
+                    else {
+                        // tiếng Việt: chữ có dấu thanh thì xoá dấu trước ("cử" → "cư" → "c"), như gõ ngược lại
+                        val prev = ic.getTextBeforeCursor(1, 0)
+                        val bare = if (vietnamese && prev?.length == 1) VietComposer.removeTone(prev[0]) else null
+                        if (bare != null) {
+                            ic.beginBatchEdit()
+                            ic.deleteSurroundingText(1, 0)
+                            ic.commitText(bare.toString(), 1)
+                            ic.endBatchEdit()
+                        } else sendDownUpKeyEvents(android.view.KeyEvent.KEYCODE_DEL)
+                    }
                 }
             }
             "SPACE" -> {
