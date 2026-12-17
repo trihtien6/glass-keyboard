@@ -108,9 +108,20 @@ half4 main(float2 p) {
         fun effect(blurPx: Float): RenderEffect {
             val refract = RenderEffect.createRuntimeShaderEffect(shader, "content")
             return if (blurPx > 0.5f) RenderEffect.createChainEffect(
-                refract, RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP),
+                refract, frosted(blurPx),
             ) else refract
         }
+    }
+
+    /**
+     * Kính mờ kiểu Liquid Glass: làm mờ rồi tăng độ rực màu ~1,4× (blur(24px) saturate(1.4) trong
+     * hướng dẫn của apple-design-skill) để màu phía sau không bị xám đục.
+     */
+    @RequiresApi(31)
+    fun frosted(blurPx: Float): RenderEffect {
+        val sat = android.graphics.ColorMatrix().apply { setSaturation(1.4f) }
+        return RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(sat),
+            RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP))
     }
 
     /** Tạo bộ khúc xạ; nếu máy không biên dịch được shader thì trả null và dùng làm mờ thường. */

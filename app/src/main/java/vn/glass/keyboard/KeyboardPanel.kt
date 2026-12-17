@@ -78,7 +78,11 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
 
     fun applySettings(prefs: Prefs) {
         mode = Prefs.MODES[prefs.glassMode.coerceIn(0, 2)]
-        fullMotion = prefs.fullMotion
+        // tôn trọng "Xoá hiệu ứng chuyển động" của hệ thống (Reduce Motion)
+        val sysAnim = runCatching {
+            android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f)
+        fullMotion = prefs.fullMotion && sysAnim > 0f
         val theme = KeyboardTheme.get(prefs.theme)
         keys.light = theme.light
         val clear = prefs.transparentBg
@@ -138,7 +142,7 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
             }
         }
         if (Build.VERSION.SDK_INT >= 31) {
-            wallpaper.setRenderEffect(RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP))
+            wallpaper.setRenderEffect(GlassEffect.frosted(blurPx))
         }
     }
 
@@ -162,16 +166,15 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
 
     // ---------------- chuyển động ----------------
 
-    /** Bàn phím trượt lên khi mở (rise .7s cubic-bezier(.2,1.35,.4,1)). */
+    /** Bàn phím trượt lên khi mở: 0,35s cubic-bezier(.32,.72,0,1) như sheet của iOS, không nảy. */
     fun slideIn() {
         if (!fullMotion) { sheet.translationY = 0f; return }
         sheet.post {
-            sheet.translationY = sheet.height.toFloat() * 1.05f
-            sheet.animate().translationY(0f).setDuration(700).setInterpolator(PathInterpolator(.2f, 1.35f, .4f, 1f)).start()
+            sheet.translationY = sheet.height.toFloat()
+            sheet.animate().translationY(0f).setDuration(350).setInterpolator(PathInterpolator(.32f, .72f, 0f, 1f)).start()
         }
     }
 
-    /** Rung nhẹ như thạch: scale(1.006,.985) → (.998,1.006) → 1 trong 320ms. */
 
     // ---------------- KeysView.Host ----------------
 
