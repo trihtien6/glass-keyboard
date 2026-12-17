@@ -193,6 +193,7 @@ class SettingsActivity : Activity() {
         }
         fillHeight(); opts.addView(hRow)
         opts.addView(switch("Tia sáng khi gõ", prefs.sparks) { prefs.sparks = it })
+        opts.addView(switch("Vệt sáng chạy theo độ nghiêng máy", prefs.tiltShine) { prefs.tiltShine = it })
         opts.addView(switch("Chuyển động đầy đủ (tắt để tiết kiệm pin)", prefs.fullMotion) { prefs.fullMotion = it })
         opts.addView(switch("Làm mờ app phía sau (thử nghiệm, Android 12+)", prefs.blurBehind) { prefs.blurBehind = it })
         opts.addView(switch("Học từ mới để gợi ý (chỉ lưu trong máy)", prefs.learnWords) { prefs.learnWords = it })

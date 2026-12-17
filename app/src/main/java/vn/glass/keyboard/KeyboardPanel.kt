@@ -96,6 +96,7 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
         keys.heightScale = Prefs.KEY_HEIGHTS[prefs.keyHeight.coerceIn(0, Prefs.KEY_HEIGHTS.size - 1)]
         fx.fullMotion = fullMotion
         fx.sparksOn = prefs.sparks
+        tiltWanted = prefs.tiltShine
         wallpaper.tint = mode.tint
         wallpaper.animate = fullMotion
         wallpaper.translucent = prefs.blurBehind
@@ -167,6 +168,15 @@ class KeyboardPanel(context: Context, private val actions: Actions) : FrameLayou
     // ---------------- chuyển động ----------------
 
     /** Bàn phím trượt lên khi mở: 0,35s cubic-bezier(.32,.72,0,1) như sheet của iOS, không nảy. */
+    // ---------------- vệt sáng theo độ nghiêng ----------------
+
+    private val tiltSensor by lazy { TiltSensor(context) { x, y -> fx.tilt = floatArrayOf(x, y) } }
+    private var tiltWanted = false
+
+    /** Bật/tắt theo cài đặt; chỉ đọc cảm biến khi bàn phím đang hiện. */
+    fun startTilt() { if (tiltWanted && fullMotion) tiltSensor.start() else stopTilt() }
+    fun stopTilt() { tiltSensor.stop(); if (!tiltWanted || !fullMotion) fx.tilt = null }
+
     fun slideIn() {
         if (!fullMotion) { sheet.translationY = 0f; return }
         sheet.post {

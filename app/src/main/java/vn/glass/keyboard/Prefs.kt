@@ -34,6 +34,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("period_key", true)
         set(v) = sp.edit().putBoolean("period_key", v).apply()
 
+    /** Vệt sáng trên kính chạy theo độ nghiêng máy. */
+    var tiltShine: Boolean
+        get() = sp.getBoolean("tilt_shine", true)
+        set(v) = sp.edit().putBoolean("tilt_shine", v).apply()
+
     /** Âm lượng tiếng bấm phím: 0 nhỏ, 1 vừa, 2 to. */
     var soundLevel: Int
         get() = sp.getInt("sound_level", 1)

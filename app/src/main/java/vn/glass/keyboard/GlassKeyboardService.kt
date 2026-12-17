@@ -84,6 +84,7 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
 
     override fun onDestroy() {
         clipboard?.removePrimaryClipChangedListener(clipListener)
+        panel?.stopTilt()
         clips.clear()
         RecentShots.clearCache(this)
         worker.shutdownNow()
@@ -113,6 +114,7 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         updateAutoShift()
         applyWindowBlur()
         if (!restarting) p.slideIn()
+        p.startTilt()
         deliverPendingImage()
         offerFreshScreenshot()
     }
@@ -127,11 +129,13 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
     override fun onWindowShown() {
         super.onWindowShown()
         panel?.wallpaper?.animate = prefs.fullMotion
+        panel?.startTilt()
     }
 
     override fun onWindowHidden() {
         super.onWindowHidden()
         panel?.wallpaper?.animate = false // dừng nền chuyển động khi ẩn để tiết kiệm pin
+        panel?.stopTilt()                 // ngừng đọc cảm biến nghiêng
     }
 
     override fun onComputeInsets(outInsets: InputMethodService.Insets) {

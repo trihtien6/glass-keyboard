@@ -34,6 +34,13 @@ class FxView(context: Context) : View(context) {
     var panelRadius = dp(28f)
     var fullMotion = true
     var sparksOn = true
+
+    /** Độ nghiêng máy (-1…1, -1…1); null = không theo nghiêng, dùng vệt sáng lướt định kỳ. */
+    var tilt: FloatArray? = null
+        set(v) { field = v; invalidate() }
+    private var sheen: Shader? = null
+    private var sheenW = 0f
+    private val sheenM = android.graphics.Matrix()
     /** Tỉ lệ hiệu ứng theo cỡ phím: 1 khi màn hình dọc, nhỏ hơn khi xoay ngang (phím thấp hơn). */
     var scale = 1f
 
@@ -153,6 +160,29 @@ class FxView(context: Context) : View(context) {
         val now = SystemClock.uptimeMillis()
         var anim = false
 
+        val tl = tilt
+        if (fullMotion && panelRect.width() > 0 && tl != null) {
+            // vệt sáng đứng yên theo "nguồn sáng" ngoài đời: nghiêng máy thì vệt trượt ngược lại trên mặt kính
+            val bandW = panelRect.width() * 1.6f
+            if (sheen == null || sheenW != bandW) {
+                val ang = (105 - 90) * PI.toFloat() / 180
+                sheen = LinearGradient(0f, 0f, bandW * cos(ang), bandW * sin(ang),
+                    intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT),
+                    floatArrayOf(0f, .36f, .5f, .64f, 1f), Shader.TileMode.CLAMP)
+                sheenW = bandW
+            }
+            val pos = .5f + tl[0] * .55f                    // 0 = mép trái, 1 = mép phải
+            val x0 = panelRect.left + panelRect.width() * pos - bandW / 2
+            sheenM.setTranslate(x0, panelRect.top - (1f - tl[1].coerceIn(0f, 1f)) * panelRect.height() * .5f)
+            sheen!!.setLocalMatrix(sheenM)
+            clip.reset(); clip.addRoundRect(panelRect, floatArrayOf(panelRadius, panelRadius, panelRadius, panelRadius, 0f, 0f, 0f, 0f), Path.Direction.CW)
+            c.save(); c.clipPath(clip)
+            paint.shader = sheen
+            paint.alpha = (30 + 26 * tl[1].coerceIn(0f, 1f)).toInt()   // dựng máy sáng hơn, đặt phẳng dịu hơn
+            c.drawRect(panelRect, paint)
+            paint.shader = null; paint.alpha = 255
+            c.restore()
+        } else
         // vệt sáng lướt qua mặt kính: chu kỳ 7s, chạy trong 30% cuối
         if (fullMotion && panelRect.width() > 0) {
             val cyc = ((now - start) % 7000L) / 7000f

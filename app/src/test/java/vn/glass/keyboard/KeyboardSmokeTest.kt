@@ -412,6 +412,21 @@ class KeyboardSmokeTest {
         assertEquals(KeysView.Panel.EMOJI, keys.panel)
     }
 
+    /** Vệt sáng theo độ nghiêng: vẽ được ở mọi góc, bật/tắt cảm biến không lỗi kể cả máy không có cảm biến. */
+    @Test fun tiltShine() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val panel = KeyboardPanel(ctx, actions)
+        panel.applySettings(Prefs(ctx))
+        layout(panel)
+        for (t in listOf(floatArrayOf(-1f, 1f), floatArrayOf(0f, .5f), floatArrayOf(1f, 0f))) {
+            panel.fx.tilt = t
+            draw(panel)
+        }
+        panel.startTilt(); panel.stopTilt(); panel.startTilt(); panel.stopTilt()
+        panel.fx.tilt = null
+        draw(panel)
+    }
+
     @Test fun allThemesDraw() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val prefs = Prefs(ctx)
