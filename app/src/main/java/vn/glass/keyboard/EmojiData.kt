@@ -103,8 +103,21 @@ object EmojiData {
         val phrase = if (prev.isNotBlank()) "$prev $word" else ""
         val hit = (if (phrase.isNotEmpty()) keyIndex.firstOrNull { it.match(phrase) } else null)
             ?: keyIndex.firstOrNull { it.match(word) }
-            ?: StickerLibrary.norm(word).let { k -> if (k.length >= 3) keyIndex.firstOrNull { it.plain.length > k.length && it.plain.startsWith(k) } else null }
+            ?: prefixHit(word)
         return hit?.emoji?.take(limit) ?: emptyList()
+    }
+
+    /**
+     * Gõ dở một từ khoá một chữ ("hah" → "haha"). Không gợi ý theo cụm nhiều chữ: gõ "máy" không được ra ✈️ của "máy bay".
+     * Gõ có dấu thì tiền tố cũng phải đúng dấu.
+     */
+    private fun prefixHit(word: String): Kw? {
+        val accented = word.any { it.code > 127 }
+        val k = if (accented) word.lowercase() else StickerLibrary.norm(word)
+        if (k.length < 3) return null
+        return keyIndex.firstOrNull { kw ->
+            ' ' !in kw.plain && (if (accented) kw.exact else kw.plain).let { it.length > k.length && it.startsWith(k) }
+        }
     }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("emoji", Context.MODE_PRIVATE)

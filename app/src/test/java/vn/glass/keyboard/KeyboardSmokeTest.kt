@@ -271,6 +271,11 @@ class KeyboardSmokeTest {
         assertTrue(EmojiData.suggest("", "yeu").contains("❤️"))         // không dấu vẫn ra
         assertEquals(emptyList<String>(), EmojiData.suggest("", "tôi")) // có dấu thì phải đúng dấu (không ra 🌙 của "tối")
         assertEquals(emptyList<String>(), EmojiData.suggest("", "a"))
+        // lỗi trong video: gõ "máy" ra ✈️ (tiền tố của "máy bay")
+        assertEquals(emptyList<String>(), EmojiData.suggest("", "máy"))
+        assertEquals(emptyList<String>(), EmojiData.suggest("hết", "máy"))
+        assertTrue(EmojiData.suggest("máy", "bay").contains("✈️"))
+        assertTrue(EmojiData.suggest("", "hah").isNotEmpty())   // tiền tố một chữ vẫn gợi ý
     }
 
     /** Nhấn giữ 👍 mở bảng 5 màu da, chạm một màu thì gửi emoji đó. */
@@ -312,6 +317,11 @@ class KeyboardSmokeTest {
         assertTrue(TextOps.doubleSpaceToPeriod("chào "))
         assertTrue(!TextOps.doubleSpaceToPeriod("chào. "))
         assertTrue(!TextOps.doubleSpaceToPeriod(" "))
+        // từ gõ nhầm không được học vào gợi ý (thấy "hétd" trên thanh gợi ý trong video)
+        assertTrue(TextOps.isVietTypo("hétd"))
+        assertTrue(TextOps.isVietTypo("cưar"))
+        for (ok in listOf("hết", "máy", "những", "người", "thích", "học", "đẹp", "hello", "ok", "Việt", "khuya"))
+            assertTrue("$ok bị coi là gõ nhầm", !TextOps.isVietTypo(ok))
         assertEquals("1", TextOps.TOP_ROW_DIGITS["q"]); assertEquals("0", TextOps.TOP_ROW_DIGITS["p"])
     }
 

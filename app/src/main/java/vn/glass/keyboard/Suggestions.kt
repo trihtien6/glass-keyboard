@@ -20,7 +20,7 @@ class Suggestions(private val context: Context) {
         val m = HashMap<String, Int>()
         runCatching {
             val o = JSONObject(sp.getString("w", "{}")!!)
-            o.keys().forEach { m[it] = o.getInt(it) }
+            o.keys().forEach { if (!TextOps.isVietTypo(it)) m[it] = o.getInt(it) }   // bỏ từ gõ nhầm đã lỡ học
         }
         m
     }
@@ -45,7 +45,7 @@ class Suggestions(private val context: Context) {
 
     fun learn(word: String) {
         val w = word.lowercase().trim()
-        if (w.length < 2 || w.length > 24 || w.any { !it.isLetter() }) return
+        if (w.length < 2 || w.length > 24 || w.any { !it.isLetter() } || TextOps.isVietTypo(w)) return
         learned[w] = (learned[w] ?: 0) + 1
         if (learned.size > 3000) learned.entries.minByOrNull { it.value }?.let { learned.remove(it.key) }
         if (++dirty >= 5) save()
