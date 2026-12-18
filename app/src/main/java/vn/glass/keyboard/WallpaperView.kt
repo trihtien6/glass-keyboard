@@ -39,11 +39,11 @@ class WallpaperView(context: Context) : View(context) {
         set(v) { field = v; invalidate() }
     /** Nền trong suốt: chỉ phủ một lớp tối rất nhẹ để chữ trên thanh gợi ý vẫn đọc được. */
     var clear = false
+        set(v) { field = v; invalidate() }
+    private val scrimPaint = Paint()
     /** Hệ thống đang làm mờ app phía sau (cross-window blur). Không mờ được thì phủ tối đậm hơn để chữ app không lẫn vào phím. */
     var frostedBehind = false
         set(v) { if (v != field) { field = v; scrimPaint.shader = null; invalidate() } }
-        set(v) { field = v; invalidate() }
-    private val scrimPaint = Paint()
     private var scrimH = -1
 
     var theme: KeyboardTheme = KeyboardTheme.ALL[0]
