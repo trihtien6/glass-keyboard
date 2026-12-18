@@ -710,14 +710,19 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         val p = panel ?: return
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val mode = Prefs.MODES[prefs.glassMode.coerceIn(0, 2)]
-        if (prefs.blurBehind && wm.isCrossWindowBlurEnabled) {
+        // chế độ "Trong suốt" luôn làm mờ app phía sau nếu máy hỗ trợ, để nhìn được phím
+        val want = prefs.blurBehind || prefs.transparentBg
+        val on = want && wm.isCrossWindowBlurEnabled
+        p.wallpaper.frostedBehind = on
+        if (on) {
             val r = 28 * resources.displayMetrics.density
             val shape = GradientDrawable().apply {
                 setColor(0x01000000)
                 cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             }
             w.setBackgroundDrawable(InsetDrawable(shape, 0, p.topExtra, 0, 0))
-            w.setBackgroundBlurRadius((mode.blurDp * 2 * resources.displayMetrics.density).toInt())
+            val blurDp = if (prefs.transparentBg) maxOf(mode.blurDp * 2, 24f) else mode.blurDp * 2
+            w.setBackgroundBlurRadius((blurDp * resources.displayMetrics.density).toInt())
         } else {
             w.setBackgroundBlurRadius(0)
             w.setBackgroundDrawable(ColorDrawable(0))

@@ -527,10 +527,11 @@ class KeysView(context: Context, private val host: Host) : View(context) {
             val r = k.rect
             if (clear) {
                 // kính tối: trên sáng hơn một chút, dưới đậm hơn; viền sáng chéo mảnh
-                val a = if (k.fn) .42f else .30f
+                // phím đục hơn nền để chữ app phía sau không lẫn vào chữ trên phím
+                val a = if (k.fn) .52f else .42f
                 k.fill = LinearGradient(r.left, r.top, r.left, r.bottom,
-                    intArrayOf(black(a - .08f), black(a), black(a + .08f)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
-                k.edge = LinearGradient(r.left, r.top, r.right, r.bottom, white(.45f), white(.06f), Shader.TileMode.CLAMP)
+                    intArrayOf(black(a - .08f), black(a), black(a + .06f)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+                k.edge = LinearGradient(r.left, r.top, r.right, r.bottom, white(.6f), white(.14f), Shader.TileMode.CLAMP)
                 continue
             }
             val a = if (k.fn) .06f else keyAlpha
@@ -1058,7 +1059,7 @@ class KeysView(context: Context, private val host: Host) : View(context) {
         if (k.code == "DEL" || k.code == "SHIFT") textPaint.textSize = dp(19f)
         textPaint.color = if (dark) 0xFF2A1050.toInt() else ink
         textPaint.alpha = alpha
-        if (!dark && (!light || clear)) textPaint.setShadowLayer(dp(2f), 0f, dp(1f), Color.argb(64, 0, 0, 0)) else textPaint.clearShadowLayer()
+        if (!dark && (!light || clear)) textPaint.setShadowLayer(dp(if (clear) 3f else 2f), 0f, dp(1f), Color.argb(if (clear) 150 else 64, 0, 0, 0)) else textPaint.clearShadowLayer()
         val label = when {
             k.code == "SPACE" && cursorMode -> "◀   di chuyển con trỏ   ▶"
             k.code == "DEL" && delSwiping -> if (delWords > 0) "−$delWords từ" else "huỷ"

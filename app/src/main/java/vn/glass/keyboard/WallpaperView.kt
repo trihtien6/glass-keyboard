@@ -39,6 +39,9 @@ class WallpaperView(context: Context) : View(context) {
         set(v) { field = v; invalidate() }
     /** Nền trong suốt: chỉ phủ một lớp tối rất nhẹ để chữ trên thanh gợi ý vẫn đọc được. */
     var clear = false
+    /** Hệ thống đang làm mờ app phía sau (cross-window blur). Không mờ được thì phủ tối đậm hơn để chữ app không lẫn vào phím. */
+    var frostedBehind = false
+        set(v) { if (v != field) { field = v; scrimPaint.shader = null; invalidate() } }
         set(v) { field = v; invalidate() }
     private val scrimPaint = Paint()
     private var scrimH = -1
@@ -124,7 +127,9 @@ class WallpaperView(context: Context) : View(context) {
             if (scrimPaint.shader == null || scrimH != height) {
                 scrimH = height
                 scrimPaint.shader = LinearGradient(0f, 0f, 0f, height.toFloat(),
-                    Color.argb(28, 10, 8, 20), Color.argb(64, 10, 8, 20), Shader.TileMode.CLAMP)
+                    // có làm mờ: ~35–45% (mức Apple dùng cho kính trong trên nền sáng); không làm mờ: ~60–70%
+                    if (frostedBehind) Color.argb(90, 10, 8, 20) else Color.argb(150, 10, 8, 20),
+                    if (frostedBehind) Color.argb(115, 10, 8, 20) else Color.argb(178, 10, 8, 20), Shader.TileMode.CLAMP)
             }
             c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
             return
