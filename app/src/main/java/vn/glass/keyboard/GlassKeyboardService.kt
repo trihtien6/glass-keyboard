@@ -112,7 +112,7 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
         if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE) p.keys.showKeys(KeysView.Layer.NUM)
         else if (!restarting) p.keys.showKeys(KeysView.Layer.ABC)
         updateAutoShift()
-        applyWindowBlur()
+        lastBlurTop = -1; applyWindowBlur()
         if (!restarting) p.slideIn()
         p.startTilt()
         deliverPendingImage()
@@ -707,15 +707,26 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
     private var blurLayoutHooked = false
     private var lastBlurTop = -1
 
+    /**
+     * Làm mờ app phía sau (cross-window blur, API 31+), chỉ khi người dùng bật công tắc thử nghiệm.
+     * v0.8.6–v0.8.7 tự bật cho chế độ Trong suốt và gọi lại liên tục khi bàn phím chưa đo xong → có máy
+     * mờ cả màn hình và không hiện bàn phím. Giờ: chưa đo xong thì tắt mờ, chờ lần bố cục kế tiếp.
+     */
     private fun applyWindowBlur() {
         if (Build.VERSION.SDK_INT < 31) return
         val w = window.window ?: return
         val p = panel ?: return
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val mode = Prefs.MODES[prefs.glassMode.coerceIn(0, 2)]
-        // chế độ "Trong suốt" luôn làm mờ app phía sau nếu máy hỗ trợ, để nhìn được phím
-        val want = prefs.blurBehind || prefs.transparentBg
-        val on = want && wm.isCrossWindowBlurEnabled
+        if (!blurLayoutHooked) {
+            blurLayoutHooked = true
+            p.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val l = IntArray(2); v.getLocationInWindow(l)
+                if (v.height > 0 && l[1] + (v as KeyboardPanel).topExtra != lastBlurTop) v.post { applyWindowBlur() }
+            }
+        }
+        val loc = IntArray(2); p.getLocationInWindow(loc)
+        val on = prefs.blurBehind && wm.isCrossWindowBlurEnabled && p.height > 0 && p.isShown
         p.wallpaper.frostedBehind = on
         if (on) {
             val r = 28 * resources.displayMetrics.density
@@ -723,23 +734,15 @@ class GlassKeyboardService : InputMethodService(), KeyboardPanel.Actions {
                 setColor(0x01000000)
                 cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             }
-            // Cửa sổ bàn phím cao hơn phần bàn phím nhìn thấy: tính vùng mờ từ đúng vị trí bàn phím trong cửa sổ,
-            // nếu không lớp mờ sẽ phủ lên ô đang gõ của app phía trên (lỗi v0.8.6).
-            val loc = IntArray(2); p.getLocationInWindow(loc)
+            // cửa sổ bàn phím cao hơn phần nhìn thấy: tính vùng mờ từ đúng vị trí bàn phím
             val blurTop = loc[1] + p.topExtra
-            w.setBackgroundDrawable(InsetDrawable(shape, 0, blurTop, 0, 0))
-            if (!blurLayoutHooked) {
-                blurLayoutHooked = true
-                p.addOnLayoutChangeListener { v, _, top, _, _, _, oldTop, _, _ ->
-                    val l = IntArray(2); v.getLocationInWindow(l)
-                    if (l[1] + (v as KeyboardPanel).topExtra != lastBlurTop) v.post { applyWindowBlur() }
-                }
-            }
+            if (blurTop == lastBlurTop) return
             lastBlurTop = blurTop
-            if (p.height == 0) { p.post { applyWindowBlur() }; w.setBackgroundBlurRadius(0); return }
-            val blurDp = if (prefs.transparentBg) maxOf(mode.blurDp * 2, 24f) else mode.blurDp * 2
-            w.setBackgroundBlurRadius((blurDp * resources.displayMetrics.density).toInt())
+            w.setBackgroundDrawable(InsetDrawable(shape, 0, blurTop, 0, 0))
+            w.setBackgroundBlurRadius((mode.blurDp * 2 * resources.displayMetrics.density).toInt())
         } else {
+            if (lastBlurTop == -2) return
+            lastBlurTop = -2
             w.setBackgroundBlurRadius(0)
             w.setBackgroundDrawable(ColorDrawable(0))
         }
